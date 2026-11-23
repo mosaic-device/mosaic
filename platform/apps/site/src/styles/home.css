@@ -114,12 +114,6 @@ ul {
   font-size: 16px;
   font-weight: 500;
 }
-.arrow-link svg {
-  transition: transform 150ms ease;
-}
-.arrow-link:hover svg {
-  transform: translateX(3px);
-}
 
 /* ---------------------------------------------------------------- stages */
 .stage {
