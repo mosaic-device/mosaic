@@ -1,11 +1,10 @@
 ---
-// S3: the calm state, up close. A framed, square-on view of the knob and the
-// case's lower edge: screen off, the ring a soft warm white, and the warm
-// light of the LED strip on the underside pooling on the desk beneath.
+// S3: the device at rest, with the screen off and warm light pooling
+// on the desk beneath it.
 import calm from '@mosaic/assets/renders/calm.avif'
 ---
 
-<section class="stage calm" style="--h: 1080" aria-labelledby="calm-title">
+<section class="stage calm" style="--h: 1010" aria-labelledby="calm-title">
   <div class="copy">
     <h2 id="calm-title" class="display" style="--size: 48">
       Calm, until it matters.
@@ -24,7 +23,7 @@ import calm from '@mosaic/assets/renders/calm.avif'
       width={calm.width}
       height={calm.height}
       loading="lazy"
-      alt="Close-up of Mosaic's knob in its case, the screen off and the LED ring a soft warm white, warm light glowing from beneath the device onto the desk"
+      alt="Mosaic resting on a desk with its screen off, its knob ring softly lit, and warm light pooling beneath the case"
     />
   </div>
 
@@ -44,7 +43,6 @@ import calm from '@mosaic/assets/renders/calm.avif'
     margin-top: 16px;
   }
 
-  /* A crisp window onto the device; the scene crops to the same rectangle. */
   .frame {
     position: relative;
     aspect-ratio: 16 / 9;
@@ -74,11 +72,18 @@ import calm from '@mosaic/assets/renders/calm.avif'
     .copy .lede {
       margin-left: auto;
     }
+    .frame {
+      aspect-ratio: 2 / 1;
+    }
+    .frame img {
+      /* Trim mostly above the case so the desk light can still fade below it. */
+      object-position: center 60%;
+    }
     .promises {
       position: absolute;
       left: calc(160 * var(--u));
       right: calc(160 * var(--u));
-      top: calc(950 * var(--u));
+      top: calc(880 * var(--u));
       grid-template-columns: repeat(4, 1fr);
     }
     /* Four equal columns across the block, each starting on its quarter. */

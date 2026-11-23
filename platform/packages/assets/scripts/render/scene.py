@@ -620,9 +620,8 @@ if wanted("waits"):
         render("waits.png")
 
 if wanted("calm"):
-    # Square on to the knob's half of the device, screen off. The only light
-    # that matters is the LED strip on the underside, out of sight: a warm
-    # pool on the desk around the base, spilling out in front.
+    # A low, shallow view from the right, with the whole enclosure centred
+    # and enough desk in the foreground for the warm pool to fall away.
     stand(on_desk=False)
     resolution(1920, 1080)
     set_screen("calendar", lit=0)
@@ -640,18 +639,14 @@ if wanted("calm"):
     strip.data.size_y = 0.03
     strip.location = (strip_x, front_edge + 0.02, 0.003)
     strip_target.location = (strip_x, front_edge - 0.015, 0)
-    strip.data.energy = 1.2
+    strip.data.energy = 0.65
     dial_centre = sum(device_corners(["dial"]), Vector()) / 8
-    # Straight down the knob's axis: the ring sits just behind the knob and
-    # barely wider, so only an on-axis view shows it as an even halo.
-    d = frame_perspective(0, LEAN, dial_centre, 0.18, at_x=0.5, at_y=0.5, names=["dial"])
-    # A faint front light so the knob reads, and a faint neutral edge light
-    # from behind and above to draw the case's top and right edges.
-    light_around(dial_centre, d * 0.5, key_energy=4)
-    key.location = dial_centre + Vector((0.3, -1.2, -0.2)) * d * 0.5
-    fill.data.energy = 0
-    rim.location = dial_centre + Vector((0.5, 0.8, 1.4)) * d * 0.5
-    rim.data.energy *= 0.12
+    d = frame_perspective(26, LEAN + 2, mid(), 0.68, at_y=0.45)
+    # Soft neutral light separates the right side of the shell from the desk.
+    light_around(dial_centre, d * 0.5, key_energy=5)
+    fill.data.energy *= 0.4
+    rim.location = dial_centre + Vector((1.6, 0.65, 0.8)) * d * 0.5
+    rim.data.energy *= 0.55
     render("calm.png")
     set_ring(0)
     desk.hide_render = True
