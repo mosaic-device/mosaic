@@ -93,8 +93,9 @@ const arrow = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24
         <span class="name">Companion app</span>
         <span class="note">On your laptop</span>
       </div>
-      <div class="anchored at above" data-anchor="accounts" data-group="server" aria-hidden="true">
-        <span class="note">Your accounts</span>
+      <div class="anchored at above accounts-label" data-anchor="accounts" data-group="server" aria-hidden="true">
+        <span class="name">Your accounts</span>
+        <span class="note">Where notifications start</span>
       </div>
       {
         parts.map((p) => (
@@ -224,6 +225,9 @@ const arrow = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24
   }
   .layers-copy .button {
     margin-top: 32px;
+  }
+  .accounts-label {
+    margin-top: -8px;
   }
 
   /*
