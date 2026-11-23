@@ -1,5 +1,5 @@
 ---
-// Hero: the device leads, high and centred on a desk, the warm light of its
+// Hero: the device leads, centred on a desk, the warm light of its
 // LED strip pooling under it, its ring blue because something is waiting.
 // The copy runs along the foot like a caption: the headline and line from the
 // 160 line, the button on the block's right edge, level with the line's end.
@@ -23,7 +23,7 @@ import { links } from './links'
     </div>
   </nav>
 
-  <div class="scene at" style="--x: 400; --y: 137; --w: 640">
+  <div class="scene">
     <img
       class="render"
       src={hero.src}
@@ -116,9 +116,8 @@ import { links } from './links'
   }
 
   /*
-   * The slot is the device's box, centred (400–1040), its case from y 180. The
-   * render is wider, with the desk fading out around the device (it fills 44%
-   * of the render's width), so it overflows the slot, centred on it.
+   * The slot is the device's box. The case fills 44% of the full render, so
+   * the image extends beyond the slot to show the desk and light around it.
    */
   .scene {
     z-index: 2;
@@ -164,6 +163,14 @@ import { links } from './links'
         calc(min(100vw, 1440px) * 900 / 1440)
       );
     }
+    .scene {
+      position: absolute;
+      inset-inline: 0;
+      margin-inline: auto;
+      width: calc(704 * var(--u));
+      /* Use the extra height on taller stages to bring the device down. */
+      top: clamp(calc(137 * var(--u)), calc(100% - 663 * var(--u)), calc(161 * var(--u)));
+    }
     /* One line across the block; below 900px it breaks after the comma. */
     h1 {
       white-space: nowrap;
@@ -198,7 +205,7 @@ import { links } from './links'
        its light to fade out. */
     .scene {
       position: relative;
-      margin: 24px 0 20%;
+      margin: 32px -3% 20%;
     }
   }
 </style>
