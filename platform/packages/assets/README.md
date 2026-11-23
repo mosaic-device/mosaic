@@ -92,11 +92,12 @@ screen image can be mapped onto it. The output is meshopt-compressed.
 ## Site renders
 
 `renders/` holds the marketing site's device images, rendered from the model in
-Blender with Cycles: the hero, S2's three arrival states, S3's close-up, and
+Blender with Cycles: the hero, S2's arrival shot, S3's close-up, and
 the S5-to-S6 sequence (`journey/a-*` play on a timer, `journey/b-*` follow the
 scroll). `journey.json` gives the frame counts and, for every frame, where each
 labelled part sits, so the page can point labels at them. Every image is a
-transparent AVIF; the page supplies backgrounds and glows.
+transparent AVIF. The hero, arrival and close-up shots include the strip's
+light on the desk in the render.
 
 After changing the model, the shots or the screens, re-render and commit the
 results (needs Blender; set `BLENDER` if it isn't in `/Applications`):

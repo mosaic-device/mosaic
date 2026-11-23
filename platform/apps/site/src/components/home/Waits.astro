@@ -10,7 +10,6 @@ import waits from '@mosaic/assets/renders/waits.avif'
         <span class="quiet">Your laptop interrupts.</span><br />Mosaic waits.
       </h2>
 
-      <div class="glow desktop-only" aria-hidden="true"></div>
       <div class="scene at" style="--x: 434; --y: 255; --w: 892">
         <img
           class="render"
@@ -18,7 +17,7 @@ import waits from '@mosaic/assets/renders/waits.avif'
           width={waits.width}
           height={waits.height}
           loading="lazy"
-          alt="Mosaic display showing a GitHub review request: Avery requested your review on #194. Its knob ring is lit blue."
+          alt="Mosaic display showing a GitHub review request: Avery requested your review on #194. Its knob ring and the desk beneath it glow blue."
         />
       </div>
 
@@ -57,34 +56,28 @@ import waits from '@mosaic/assets/renders/waits.avif'
 </section>
 
 <style>
-  /* The render has room above and below the device; centre it. The scene is
-     sized so the device's case runs from x 480 to the block's edge at 1280,
-     its top on the row at 300. */
+  .waits {
+    overflow: clip;
+  }
+  /* Keep the original framing for the callouts while the wider render
+     extends beyond the slot to feather the desk into the page. */
   .scene {
     aspect-ratio: 859 / 425;
   }
   .render {
     position: absolute;
-    left: 0;
+    left: 50%;
     top: 50%;
-    width: 100%;
+    width: calc(100% * 2024 / 1718);
     height: auto;
-    transform: translateY(-50%);
+    transform: translate(-50%, -50%);
+    mask-image:
+      linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent),
+      linear-gradient(transparent, #000 23%, #000 78%, transparent);
+    mask-composite: intersect;
   }
   .quiet {
     color: var(--color-low-emphasis);
-  }
-
-  /* The LED strip's light beneath the device, at its blue swell. */
-  .glow {
-    position: absolute;
-    left: calc(520 * var(--u));
-    top: calc(640 * var(--u));
-    width: calc(720 * var(--u));
-    height: calc(120 * var(--u));
-    border-radius: 50%;
-    background: rgb(var(--ring-blue) / 0.16);
-    filter: blur(calc(60 * var(--u)));
   }
 
   .callouts {
@@ -110,20 +103,13 @@ import waits from '@mosaic/assets/renders/waits.avif'
     background: var(--color-foreground);
   }
 
-  /* One column: the render in flow, trimmed of the empty room above and below
-     the device (it fills 19% to 86% of the render's height), then the three
-     moments, side by side once there's room. */
+  /* One column: the device and its light, then the three moments,
+     side by side once there's room. */
   @media (max-width: 899.98px) {
     .scene {
       position: relative;
-      aspect-ratio: auto;
+      aspect-ratio: 1718 / 1074;
       margin-top: 40px;
-    }
-    .render {
-      position: static;
-      display: block;
-      transform: none;
-      margin: -10% 0 -7%;
     }
     .callouts {
       display: grid;
