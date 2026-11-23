@@ -27,10 +27,10 @@ test('the journey has every frame, the pipe mask and an anchor set for each', as
     'pipes',
     ...Array.from({ length: journey.b }, (_, i) => `b-${pad(i)}`),
   ]
-  for (const name of frames)
-    assert.ok(fs.existsSync(file(`journey/${name}.avif`)), name)
-  const meta = await sharp(file('journey/b-00.avif')).metadata()
-  assert.deepEqual([meta.width, meta.height], journey.size, 'full-size frames')
+  for (const name of frames) {
+    const { width, height } = await sharp(file(`journey/${name}.avif`)).metadata()
+    assert.deepEqual([width, height], journey.size, `${name} is full size`)
+  }
   for (const pipe of ['accounts', 'mosaic', 'laptop'])
     assert.ok(journey.pipes[pipe]?.length > 1, `${pipe} pipe has a path`)
 })

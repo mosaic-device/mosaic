@@ -887,10 +887,11 @@ def pipe_paths():
 
 
 A_FRAMES, B_FRAMES, B_MOVE = 21, 90, 60
-journey = {"size": [1600, 900], "a": A_FRAMES, "b": B_FRAMES, "bMove": B_MOVE, "anchors": {"a": [], "b": []}}
+JOURNEY_SIZE = (2560, 1440)
+journey = {"size": JOURNEY_SIZE, "a": A_FRAMES, "b": B_FRAMES, "bMove": B_MOVE, "anchors": {"a": [], "b": []}}
 
 if wanted("journey"):
-    resolution(1600, 900)
+    resolution(*JOURNEY_SIZE)
     hide(diorama, False)
     shadow.hide_render = True
     set_screen("review")

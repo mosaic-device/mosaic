@@ -321,7 +321,7 @@ const arrow = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24
   }
   /*
    * A window onto part of a frame: --x, --y, --w and --h are the subject's box
-   * as fractions of the 1600 × 900 frame, so the frame is scaled and shifted
+   * as fractions of the 16:9 frame, so the frame is scaled and shifted
    * to fill the window with just that box.
    */
   .crop {
@@ -329,7 +329,7 @@ const arrow = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24
     width: 100%;
     margin-top: 40px;
     overflow: hidden;
-    aspect-ratio: calc(var(--w) * 1600) / calc(var(--h) * 900);
+    aspect-ratio: calc(var(--w) * 16) / calc(var(--h) * 9);
   }
   .crop img {
     position: absolute;
