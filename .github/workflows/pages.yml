@@ -1,10 +1,22 @@
 name: Site
 
 # Builds the marketing site and publishes it to GitHub Pages, at
-# https://mosaic-device.github.io/mosaic/, whenever main changes.
+# https://mosaic-device.github.io/mosaic/, whenever main changes something
+# the site is built from: the site, the tokens and assets packages it uses,
+# the workspace's dependencies and Node version, or this workflow. If the site
+# starts using another package, add it here; until then, run this by hand.
 on:
   push:
     branches: [main]
+    paths:
+      - platform/apps/site/**
+      - platform/packages/tokens/**
+      - platform/packages/assets/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .nvmrc
+      - .github/workflows/pages.yml
   workflow_dispatch:
 
 permissions:
