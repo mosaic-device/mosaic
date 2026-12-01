@@ -1,6 +1,6 @@
 # Site
 
-The Mosaic marketing site, docs and build guide, built with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build). The plan for its content is in [`docs/marketing-site.md`](../../../docs/marketing-site.md).
+The Mosaic marketing site, docs and build guide, built with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build).
 
 Run it from the repository root:
 
