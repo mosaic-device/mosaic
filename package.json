@@ -37,8 +37,8 @@
     "generate-assets": "pnpm --filter @mosaic/assets generate"
   },
   "devDependencies": {
-    "prettier": "^3.9.10",
+    "prettier": "^3.10.1",
     "prettier-plugin-tailwindcss": "^0.8.1",
-    "turbo": "^2.11.10"
+    "turbo": "^2.11.13"
   }
 }
