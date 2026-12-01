@@ -4,7 +4,7 @@
 import calm from '@mosaic/assets/renders/calm.avif'
 ---
 
-<section class="stage calm" style="--h: 900" aria-labelledby="calm-title">
+<section class="stage calm" aria-labelledby="calm-title">
   <img
     class="render"
     src={calm.src}
@@ -53,22 +53,26 @@ import calm from '@mosaic/assets/renders/calm.avif'
     border-bottom: 1px solid var(--hairline);
   }
 
+  /* The list is set in fixed px while the canon scales, so the column sets
+     the section's height, keeping 120 above and below it at any width, and
+     the device centres on it. */
   @media (min-width: 900px) {
+    .calm {
+      aspect-ratio: auto;
+    }
     .render {
       position: absolute;
       left: 0;
-      top: calc(195 * var(--u));
+      top: 50%;
       width: calc(960 * var(--u));
+      transform: translateY(-50%);
     }
     .copy {
-      position: absolute;
-      left: calc(880 * var(--u));
-      top: 0;
-      bottom: 0;
+      position: relative;
+      box-sizing: border-box;
+      margin-left: calc(880 * var(--u));
       width: calc(400 * var(--u));
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
+      padding: calc(120 * var(--u)) 0;
     }
     .promises {
       margin-top: calc(40 * var(--u));
@@ -85,10 +89,13 @@ import calm from '@mosaic/assets/renders/calm.avif'
     .desktop-break {
       display: none;
     }
+    /* The case ends 18.5% above the render's foot, where only light fades
+       out, so pull the section's foot up to the case: 18.5% of a 16:9 height
+       is 10.4% of the render's width. */
     .render {
       order: 1;
       width: calc(100% + 2 * var(--gutter));
-      margin: 24px calc(-1 * var(--gutter)) -24px;
+      margin: 24px calc(-1 * var(--gutter)) calc(-0.104 * (100% + 2 * var(--gutter)));
     }
   }
 </style>

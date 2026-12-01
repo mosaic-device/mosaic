@@ -5,12 +5,12 @@ import waits from '@mosaic/assets/renders/waits.avif'
 ---
 
 <section class="waits" aria-labelledby="waits-title">
-  <div class="stage">
-      <h2 id="waits-title" class="display at" style="--x: 160; --y: 100; --w: 700">
+  <div class="stage" style="--h: 860">
+      <h2 id="waits-title" class="display at" style="--x: 160; --y: 160; --w: 700">
         <span class="quiet">Your laptop interrupts.</span><br />Mosaic waits.
       </h2>
 
-      <div class="scene at" style="--x: 434; --y: 255; --w: 892">
+      <div class="scene at" style="--x: 434; --y: 315; --w: 892">
         <img
           class="render"
           src={waits.src}
@@ -22,18 +22,18 @@ import waits from '@mosaic/assets/renders/waits.avif'
       </div>
 
       <ol class="callouts">
-        <li class="callout at" style="--x: 1040; --y: 100; --w: 240">
+        <li class="callout at" style="--x: 1040; --y: 160; --w: 240">
           <h3 class="list-name">It arrives</h3>
           <p class="list-note">
             The ring turns blue and stays blue until you look. The glow beneath
             the device swells once.
           </p>
         </li>
-        <li class="callout at" style="--x: 160; --y: 386; --w: 240">
+        <li class="callout at" style="--x: 160; --y: 446; --w: 240">
           <h3 class="list-name">You glance</h3>
           <p class="list-note">From your chair: Avery wants your review on #194, two minutes ago.</p>
         </li>
-        <li class="callout at" style="--x: 160; --y: 554; --w: 240">
+        <li class="callout at" style="--x: 160; --y: 614; --w: 240">
           <h3 class="list-name">You decide</h3>
           <p class="list-note">Approve it, dismiss it, or open it on your laptop.</p>
         </li>
@@ -41,23 +41,24 @@ import waits from '@mosaic/assets/renders/waits.avif'
 
       <!-- Leaders from each callout to the part it describes. -->
       <div class="leader desktop-only" aria-hidden="true">
-        <i class="line" style="--x: 1198; --y: 215; --w: 1; --h: 207"></i>
-        <i class="dot" style="--x: 1194; --y: 420"></i>
+        <i class="line" style="--x: 1198; --y: 275; --w: 1; --h: 207"></i>
+        <i class="dot" style="--x: 1194; --y: 480"></i>
       </div>
       <div class="leader desktop-only" aria-hidden="true">
-        <i class="line" style="--x: 416; --y: 423; --w: 124; --h: 1"></i>
-        <i class="dot" style="--x: 536; --y: 420"></i>
+        <i class="line" style="--x: 416; --y: 483; --w: 124; --h: 1"></i>
+        <i class="dot" style="--x: 536; --y: 480"></i>
       </div>
       <div class="leader desktop-only" aria-hidden="true">
-        <i class="line" style="--x: 416; --y: 591; --w: 124; --h: 1"></i>
-        <i class="dot" style="--x: 536; --y: 588"></i>
+        <i class="line" style="--x: 416; --y: 651; --w: 124; --h: 1"></i>
+        <i class="dot" style="--x: 536; --y: 648"></i>
       </div>
   </div>
 </section>
 
 <style>
+  /* Clip sideways only, so the feathered light can fade past the foot. */
   .waits {
-    overflow: clip;
+    overflow-x: clip;
   }
   /* Keep the original framing for the callouts while the wider render
      extends beyond the slot to feather the desk into the page. */

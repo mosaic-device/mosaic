@@ -8,6 +8,12 @@
  * Every section shares one content block, x 160 to 1280; nothing reaches past
  * it but full-bleed fields and the light. Inside the block, edges sit on the
  * 160 lines, or on the 80 half-steps where a piece needs finer placement.
+ *
+ * Sections sit 240 apart: 120 from a stage's top to its first text, device or
+ * tile, and 120 from its last to its foot. Light fading off a render doesn't
+ * count. The works-with wall fades in over its own top and bottom, reading as
+ * solid about 60 in, so it takes the other 60 from the pauses either side.
+ * Stacked below 900px, every section keeps 64px above and below instead.
  */
 @import '@mosaic/assets/fonts.css';
 @import '@mosaic/tokens/css/dark.css';
@@ -212,10 +218,10 @@ ul {
   list-style: none;
 }
 
-/* The design's breathing room either side of the works-with pause. */
+/* The works-with wall's share of the 120 either side, from the spacing rule. */
 @media (min-width: 900px) {
   .pause {
-    height: min(120px, 8.333vw);
+    height: min(60px, 4.167vw);
   }
 }
 

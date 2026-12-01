@@ -251,11 +251,12 @@ const arrow = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24
       right: var(--gutter);
       width: auto;
     }
+    /* The same 64px every stacked section keeps above and below. */
     .server-copy {
-      top: 40px;
+      top: 64px;
     }
     .layers-copy {
-      bottom: 40px;
+      bottom: 64px;
     }
     .server-copy .lede,
     .layers-copy .lede {
@@ -269,14 +270,6 @@ const arrow = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24
       left: auto;
       right: var(--gutter);
       width: max-content;
-    }
-  }
-  @media (min-width: 600px) and (max-width: 899.98px) {
-    .server-copy {
-      top: var(--gutter);
-    }
-    .layers-copy {
-      bottom: var(--gutter);
     }
   }
   /* Phones: names only, and the labels under a point sit centred beneath it,
