@@ -21,13 +21,23 @@
   --sl-color-gray-6: var(--color-surface);
   --sl-color-black: var(--color-background);
 
-  --sl-color-accent-low: color-mix(
-    in srgb,
-    var(--color-primary) 25%,
-    var(--color-background)
-  );
-  --sl-color-accent: var(--color-primary);
-  --sl-color-accent-high: var(--color-focus);
+  /* Neutral, like the homepage: links in the foreground, with lavender kept
+     for hover and focus. */
+  --sl-color-accent-low: var(--color-surface-raised);
+  --sl-color-accent: var(--color-muted-foreground);
+  --sl-color-accent-high: var(--color-foreground);
+}
+
+a:hover {
+  color: var(--color-focus);
+}
+
+/* The current page in the sidebar: a raised row, not a filled pill. */
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover {
+  background-color: var(--color-surface-raised);
+  color: var(--color-foreground);
+  font-weight: 500;
 }
 
 /* The wordmark is wide and thin; size it like the homepage header. */
