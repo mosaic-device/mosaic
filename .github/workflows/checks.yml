@@ -117,7 +117,13 @@ jobs:
           key: ${{ steps.apt-key.outputs.key }}
       - name: Install Tauri Linux prerequisites
         timeout-minutes: 5
-        run: sudo apt-get install -y --no-download ~/.cache/tauri-apt/*.deb
+        # No sources: apt resolves only against installed packages and the cached files, never the image's stale lists.
+        run: |
+          mkdir -p "$RUNNER_TEMP/no-apt-sources"
+          sudo apt-get install -y --no-download \
+            -o Dir::Etc::SourceList=/dev/null \
+            -o Dir::Etc::SourceParts="$RUNNER_TEMP/no-apt-sources" \
+            ~/.cache/tauri-apt/*.deb
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
