@@ -21,6 +21,6 @@
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@mosaic/typescript-config": "workspace:*",
-    "typescript": "~6.0.2"
+    "typescript": "~7.0.2"
   }
 }
