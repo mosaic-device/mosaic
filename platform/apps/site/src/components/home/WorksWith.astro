@@ -29,12 +29,13 @@ for (let row = 0; row < 10; row++)
     })
   }
 
-// Below 900px, a small wall: 7 columns of 5 rows around one card, the
-// headline, which takes columns 2 to 6 of rows 2 to 4.
+// Below 1100px, a small wall: a band of 15 columns and 5 rows, wider than
+// the screen, around one card, the headline, which takes the middle five
+// columns of rows 2 to 4.
 const phoneTiles = []
 for (let row = 0; row < 5; row++)
-  for (let col = 0; col < 7; col++) {
-    if (row >= 1 && row <= 3 && col >= 1 && col <= 5) continue
+  for (let col = 0; col < 15; col++) {
+    if (row >= 1 && row <= 3 && col >= 5 && col <= 9) continue
     phoneTiles.push({
       col: col + 1,
       row: row + 1,
@@ -215,16 +216,16 @@ for (let row = 0; row < 5; row++)
   }
 
   /*
-   * Below 900px: the desktop wall in small tiles, 46px on a phone and 70px on
-   * a tablet, bleeding past the margins and fading at the sides, with the
-   * headline on the card in its middle. The line and the link follow,
+   * Below 1100px: the desktop wall in small tiles, 46px on a phone and 70px on
+   * a tablet, as a band across the screen that fades at its top and foot, with
+   * the headline on the card in its middle. The line and the link follow,
    * left-aligned like every other section.
    */
-  @media (max-width: 899.98px) {
+  @media (max-width: 1099.98px) {
     .works {
       --tile: 46px;
       --gap: 8px;
-      --wall: calc(7 * var(--tile) + 6 * var(--gap));
+      --wall: calc(15 * var(--tile) + 14 * var(--gap));
       display: grid;
       grid-template-columns: minmax(0, 1fr);
     }
@@ -234,16 +235,15 @@ for (let row = 0; row < 5; row++)
     .phone-wall {
       display: grid;
       grid-area: 1 / 1;
-      grid-template-columns: repeat(7, var(--tile));
+      grid-template-columns: repeat(15, var(--tile));
       grid-template-rows: repeat(5, var(--tile));
       gap: var(--gap);
       width: var(--wall);
       margin-left: calc(50% - var(--wall) / 2);
       mask-image: linear-gradient(
-        90deg,
         transparent,
-        #000 14%,
-        #000 86%,
+        #000 18%,
+        #000 82%,
         transparent
       );
     }
@@ -288,14 +288,14 @@ for (let row = 0; row < 5; row++)
     }
   }
 
-  @media (min-width: 600px) and (max-width: 899.98px) {
+  @media (min-width: 600px) and (max-width: 1099.98px) {
     .works {
       --tile: 70px;
       --gap: 10px;
     }
   }
 
-  @media (min-width: 900px) {
+  @media (min-width: 1100px) {
     .copy {
       position: absolute;
       inset: 0;

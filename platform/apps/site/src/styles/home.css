@@ -1,7 +1,7 @@
 /*
  * The homepage is drawn on a 1440 × 900 canon. Each section is a "stage" that keeps
  * that canon's proportions: --u is one canon pixel at the current width, so a
- * section looks the same at any desktop width. Below 900px the stages turn into
+ * section looks the same at any desktop width. Below 1100px the stages turn into
  * ordinary stacked flow.
  *
  * The canon divides the frame into ninths: columns every 160 and rows every 100.
@@ -14,7 +14,7 @@
  * count. The works-with wall fades in over its own top and bottom, reading as
  * solid about 60 in, so it takes the other 60 from the pauses either side.
  *
- * Stacked below 900px, every section keeps 80px above and below instead, and
+ * Stacked below 1100px, every section keeps 80px above and below instead, and
  * shares one rhythm inside: section headings 32px (the hero's 40), ledes
  * 16px, 16 from a heading to its lede, 32 to a button or link, 24 between
  * list items, and 48 between copy and a device's case. Each device's case
@@ -137,7 +137,7 @@ ul {
   --u: calc(100cqw / 1440);
 }
 
-@media (min-width: 900px) {
+@media (min-width: 1100px) {
   .stage {
     aspect-ratio: 1440 / var(--h, 900);
   }
@@ -151,13 +151,13 @@ ul {
 }
 
 /*
- * Below 900px the page is one column: 24px from the edge on a phone, a centred
+ * Below 1100px the page is one column: 24px from the edge on a phone, a centred
  * 640px column on a tablet. Every section gets the same space above and below.
  */
 :root {
   --gutter: max(24px, calc((100vw - 640px) / 2));
 }
-@media (max-width: 899.98px) {
+@media (max-width: 1099.98px) {
   .stage {
     padding: 80px var(--gutter);
     box-sizing: border-box;
@@ -178,7 +178,7 @@ ul {
   color: var(--color-muted-foreground);
   line-height: 1.6;
 }
-@media (min-width: 900px) {
+@media (min-width: 1100px) {
   .display {
     font-size: calc(var(--size, 48) * var(--u));
   }
@@ -186,7 +186,7 @@ ul {
     font-size: max(15px, calc(17 * var(--u)));
   }
 }
-@media (max-width: 899.98px) {
+@media (max-width: 1099.98px) {
   /* One heading size for every section, 32px on a phone up to 48px on a
      tablet, and the hero's a quarter larger so it stays the largest. */
   .display {
@@ -230,7 +230,7 @@ ul {
 }
 
 /* The works-with wall's share of the 120 either side, from the spacing rule. */
-@media (min-width: 900px) {
+@media (min-width: 1100px) {
   .pause {
     height: min(60px, 4.167vw);
   }

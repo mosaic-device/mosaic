@@ -50,15 +50,15 @@ const LAPTOP_RUN = [2250, 1000] as const
 const RING_DOWN = [3300, 700] as const
 // The light's colour, the ring's blue.
 const BLUE = '40 110 255'
-// Below 900px the frames are framed, not cropped to cover: each moment's
+// Below 1100px the frames are framed, not cropped to cover: each moment's
 // subject, as fractions of the frame (x, y, width, height), is fitted into
 // the room its copy leaves. S5's plate, then S6's pulled-apart device.
-const COMPACT = '(max-width: 899.98px)'
+const COMPACT = '(max-width: 1099.98px)'
 const PLATE = [0.405, 0.287, 0.443, 0.604] as const
 const LAYERS = [0.421, 0.103, 0.358, 0.81] as const
 // Space between the copy, or the labels, and the picture.
 const ROOM = 24
-// Space between a stacked section's copy and its picture, below 900px, and
+// Space between a stacked section's copy and its picture, below 1100px, and
 // the extra above the plate for the labels over its top.
 const PICTURE_ROOM = 48
 const LABEL_ROOM = 24
@@ -79,7 +79,7 @@ export function playJourney(section: HTMLElement) {
   const ctx = canvas.getContext('2d')!
   const serverCopy = stage.querySelector<HTMLElement>('.server-copy')!
   const layersCopy = stage.querySelector<HTMLElement>('.layers-copy')!
-  // Below 900px each copy runs the stage's height: its heading at the top
+  // Below 1100px each copy runs the stage's height: its heading at the top
   // and its line along the foot, with the picture framed between them.
   const between = (copy: HTMLElement) => {
     const title = copy.querySelector<HTMLElement>('h2')!
@@ -337,7 +337,7 @@ export function playJourney(section: HTMLElement) {
       revealedAt = performance.now() - 5000
     const ms = revealedAt === null ? -1 : performance.now() - revealedAt
 
-    // Below 900px, the view moves from the plate to the device with the shot.
+    // Below 1100px, the view moves from the plate to the device with the shot.
     fit = mix(
       fits.plate,
       fits.layers,
@@ -420,7 +420,7 @@ export function playJourney(section: HTMLElement) {
     // Keep S6's column of labels from overlapping, each as level with its
     // point as it can be: labels that would touch are eased apart around
     // their points, so any slant is shared rather than piling up at the
-    // bottom. Each leader runs from its label back to its point. Below 900px
+    // bottom. Each leader runs from its label back to its point. Below 1100px
     // the parts sit closer together, so the labels pack tighter.
     columns.sort((a, b) => a.y - b.y)
     const gap = compact.matches ? 4 : 12

@@ -56,7 +56,7 @@ import calm from '@mosaic/assets/renders/calm.avif'
   /* The list is set in fixed px while the canon scales, so the column sets
      the section's height, keeping 120 above and below it at any width, and
      the device centres on it. */
-  @media (min-width: 900px) {
+  @media (min-width: 1100px) {
     .calm {
       aspect-ratio: auto;
     }
@@ -81,7 +81,7 @@ import calm from '@mosaic/assets/renders/calm.avif'
 
   /* One column: the heading and its promises, then the device resting
      beneath them, bleeding to the page edges. */
-  @media (max-width: 899.98px) {
+  @media (max-width: 1099.98px) {
     .calm {
       display: flex;
       flex-direction: column;
@@ -107,6 +107,14 @@ import calm from '@mosaic/assets/renders/calm.avif'
     .promises {
       order: 2;
       margin-top: 0;
+    }
+  }
+  /* On a tablet the light under the case runs past the list's first rule:
+     it fades out 10.5% of the width below the case, so the rule sits 16px
+     past that. */
+  @media (min-width: 600px) and (max-width: 1099.98px) {
+    .render {
+      margin-bottom: calc(16px - 6.4%);
     }
   }
 </style>

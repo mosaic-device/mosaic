@@ -22,7 +22,7 @@ import waits from '@mosaic/assets/renders/waits.avif'
       </div>
 
       <ol class="callouts">
-        <li class="callout at" style="--x: 1040; --y: 160; --w: 240">
+        <li class="callout arrives at" style="--x: 1040; --y: 160; --w: 240">
           <h3 class="list-name">It arrives</h3>
           <p class="list-note">
             The ring turns blue and stays blue until you look. The glow beneath
@@ -40,8 +40,9 @@ import waits from '@mosaic/assets/renders/waits.avif'
       </ol>
 
       <!-- Leaders from each callout to the part it describes. -->
+      <!-- The first leader drops from under its callout, wherever its note
+           ends (see .arrives below), to the dot on the knob. -->
       <div class="leader desktop-only" aria-hidden="true">
-        <i class="line" style="--x: 1198; --y: 275; --w: 1; --h: 207"></i>
         <i class="dot" style="--x: 1194; --y: 480"></i>
       </div>
       <div class="leader desktop-only" aria-hidden="true">
@@ -97,6 +98,19 @@ import waits from '@mosaic/assets/renders/waits.avif'
     height: max(1px, calc(var(--h) * var(--u)));
     background: var(--color-muted-foreground);
   }
+  /* Its line starts 12px under its note and runs to the knob's dot at
+     y 482, 158 in from the callout's left. */
+  @media (min-width: 1100px) {
+    .arrives::after {
+      content: '';
+      position: absolute;
+      left: calc(158 * var(--u));
+      top: calc(100% + 12px);
+      width: 1px;
+      height: calc(322 * var(--u) - 100% - 12px);
+      background: var(--color-muted-foreground);
+    }
+  }
   .leader .dot {
     width: 9px;
     height: 9px;
@@ -111,7 +125,7 @@ import waits from '@mosaic/assets/renders/waits.avif'
      every device on a phone. The case's top sits 12% of the slot's width
      below it and its foot 8% above the slot's foot, and the copy keeps 48px
      from the case either side. */
-  @media (max-width: 899.98px) {
+  @media (max-width: 1099.98px) {
     .scene {
       position: relative;
       aspect-ratio: 1718 / 1074;
@@ -124,10 +138,14 @@ import waits from '@mosaic/assets/renders/waits.avif'
       margin-top: calc(48px - 8.9%);
     }
   }
-  @media (min-width: 600px) and (max-width: 899.98px) {
+  /* On a tablet the case is wide enough that its light runs past 48px: it
+     fades out 14% of the width below the case, so the callouts start 16px
+     past that. */
+  @media (min-width: 600px) and (max-width: 1099.98px) {
     .callouts {
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 24px;
+      margin-top: calc(5.1% + 16px);
     }
   }
 </style>
