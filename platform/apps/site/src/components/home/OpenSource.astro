@@ -124,15 +124,23 @@ const parts = [
   }
 
   /* Below 900px, like every other list here: the name, then its folder in a
-     muted line under it, with the arrow beside them. Two columns on a tablet. */
+     muted line under it, with the arrow beside them, each row between
+     hairlines. Two columns on a tablet. */
   @media (max-width: 899.98px) {
     .parts {
       display: grid;
-      gap: 20px;
-      margin-top: 40px;
+      margin-top: 32px;
+    }
+    /* Rows between hairlines, like the calm promises and the desktop. */
+    .parts li {
+      border-bottom: 1px solid var(--hairline);
+    }
+    .parts li:first-child {
+      border-top: 1px solid var(--hairline);
     }
     .parts a {
       grid-template-areas: 'name go' 'path go';
+      padding: 16px 0;
     }
     .name {
       grid-area: name;
@@ -150,6 +158,9 @@ const parts = [
     .parts {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       column-gap: 32px;
+    }
+    .parts li:nth-child(2) {
+      border-top: 1px solid var(--hairline);
     }
   }
 </style>

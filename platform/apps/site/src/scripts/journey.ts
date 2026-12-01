@@ -58,6 +58,10 @@ const PLATE = [0.405, 0.287, 0.443, 0.604] as const
 const LAYERS = [0.421, 0.103, 0.358, 0.81] as const
 // Space between the copy, or the labels, and the picture.
 const ROOM = 24
+// Space between a stacked section's copy and its picture, below 900px, and
+// the extra above the plate for the labels over its top.
+const PICTURE_ROOM = 48
+const LABEL_ROOM = 24
 
 type Fit = { scale: number; x: number; y: number }
 const mix = (a: Fit, b: Fit, t: number): Fit => ({
@@ -75,6 +79,16 @@ export function playJourney(section: HTMLElement) {
   const ctx = canvas.getContext('2d')!
   const serverCopy = stage.querySelector<HTMLElement>('.server-copy')!
   const layersCopy = stage.querySelector<HTMLElement>('.layers-copy')!
+  // Below 900px each copy runs the stage's height: its heading at the top
+  // and its line along the foot, with the picture framed between them.
+  const between = (copy: HTMLElement) => {
+    const title = copy.querySelector<HTMLElement>('h2')!
+    const body = copy.querySelector<HTMLElement>('.lede')!
+    return {
+      top: copy.offsetTop + title.offsetTop + title.offsetHeight + PICTURE_ROOM,
+      bottom: copy.offsetTop + body.offsetTop - PICTURE_ROOM,
+    }
+  }
   const labels = [...stage.querySelectorAll<HTMLElement>('[data-anchor]')]
   // S6's labels arrive one after another, the last landing as the pull ends.
   const layerCount = labels.filter((l) => l.dataset.group === 'layers').length
@@ -178,7 +192,8 @@ export function playJourney(section: HTMLElement) {
       fits = { plate: fit, layers: fit }
       return
     }
-    // The plate beneath S5's copy; the device above S6's, left of its labels.
+    // Each picture between its heading and its line; the device left of its
+    // labels.
     const gutter = serverCopy.offsetLeft
     const column = labels.filter((l) => l.classList.contains('column'))
     const labelsLeft = Math.min(
@@ -186,17 +201,18 @@ export function playJourney(section: HTMLElement) {
       ...column.map((l) => l.offsetLeft),
     )
     fits = {
+      // The plate's corners are points, so it can run halfway into the
+      // margins.
       plate: frameBox(PLATE, {
-        left: gutter,
-        right: width - gutter,
-        top: serverCopy.offsetTop + serverCopy.offsetHeight + ROOM,
-        bottom: height - gutter,
+        left: gutter / 2,
+        right: width - gutter / 2,
+        top: between(serverCopy).top + LABEL_ROOM,
+        bottom: between(serverCopy).bottom,
       }),
       layers: frameBox(LAYERS, {
         left: gutter,
         right: labelsLeft - ROOM,
-        top: gutter,
-        bottom: layersCopy.offsetTop - ROOM,
+        ...between(layersCopy),
       }),
     }
     fit = fits.plate
@@ -379,6 +395,7 @@ export function playJourney(section: HTMLElement) {
     serverCopy.style.opacity = String(1 - leaving)
     serverCopy.style.visibility = leaving >= 1 ? 'hidden' : ''
     layersCopy.style.opacity = String(smooth(settled))
+    layersCopy.style.visibility = settled > 0 ? '' : 'hidden'
 
     // Labels: S5's arrive after the landing; S6's one after another, the last
     // landing as the pull ends.

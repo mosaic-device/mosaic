@@ -13,7 +13,12 @@
  * tile, and 120 from its last to its foot. Light fading off a render doesn't
  * count. The works-with wall fades in over its own top and bottom, reading as
  * solid about 60 in, so it takes the other 60 from the pauses either side.
- * Stacked below 900px, every section keeps 64px above and below instead.
+ *
+ * Stacked below 900px, every section keeps 80px above and below instead, and
+ * shares one rhythm inside: section headings 32px (the hero's 40), ledes
+ * 16px, 16 from a heading to its lede, 32 to a button or link, 24 between
+ * list items, and 48 between copy and a device's case. Each device's case
+ * spans the column, inside the side margins.
  */
 @import '@mosaic/assets/fonts.css';
 @import '@mosaic/tokens/css/dark.css';
@@ -154,7 +159,7 @@ ul {
 }
 @media (max-width: 899.98px) {
   .stage {
-    padding: 64px var(--gutter);
+    padding: 80px var(--gutter);
     box-sizing: border-box;
   }
   .desktop-only {
@@ -182,13 +187,19 @@ ul {
   }
 }
 @media (max-width: 899.98px) {
-  /* The desktop scale, from 32px for a 48px heading on a phone up to the
-     desktop size on a tablet, so the hero stays the largest. */
+  /* One heading size for every section, 32px on a phone up to 48px on a
+     tablet, and the hero's a quarter larger so it stays the largest. */
   .display {
-    font-size: calc(var(--size, 48) / 48 * clamp(32px, 8.5vw, 48px));
+    font-size: clamp(32px, 8.5vw, 48px);
+  }
+  h1.display {
+    font-size: calc(1.25 * clamp(32px, 8.5vw, 48px));
   }
   .lede {
-    font-size: 17px;
+    font-size: 16px;
+  }
+  .list {
+    gap: 24px;
   }
 }
 

@@ -231,9 +231,10 @@ const arrow = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24
   }
 
   /*
-   * The pinned shot below 900px fills the screen: S5's copy holds the top and
-   * the script frames the plate in the room beneath it; S6's copy holds the
-   * bottom, with the device above it and its labels in a column at the right.
+   * The pinned shot below 900px fills the screen, each moment like waits: its
+   * heading at the top, its picture beneath, then its line and link along the
+   * foot. The script frames the plate, and then the device with its labels in
+   * a column at the right, in the room between the heading and the line.
    */
   @media (max-width: 899.98px) {
     .pin .stage {
@@ -251,20 +252,30 @@ const arrow = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24
       right: var(--gutter);
       width: auto;
     }
-    /* The same 64px every stacked section keeps above and below. */
-    .server-copy {
-      top: 64px;
-    }
+    /* The same 80px every stacked section keeps above and below. */
+    .server-copy,
     .layers-copy {
-      bottom: 64px;
+      top: 80px;
+      bottom: 80px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      pointer-events: none;
     }
-    .server-copy .lede,
-    .layers-copy .lede {
+    .server-copy > *,
+    .layers-copy > * {
+      pointer-events: auto;
+    }
+    .server-copy h2 + .lede,
+    .layers-copy h2 + .lede {
+      margin-top: auto;
+    }
+    .server-copy .lede + .lede {
       margin-top: 16px;
     }
     .arrow-link,
     .layers-copy .button {
-      margin-top: 24px;
+      margin-top: 32px;
     }
     .anchored.column {
       left: auto;
@@ -349,5 +360,34 @@ const arrow = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24
   }
   .parts {
     margin-top: 40px;
+  }
+  /* Phones and tablets, like waits: the heading, the picture and its parts,
+     then the line and the link. And a shorter pin, so the shot isn't a long
+     stretch of scrolling on a small screen. */
+  @media (max-width: 899.98px) {
+    .stills .crop {
+      order: 1;
+    }
+    .stills .parts {
+      order: 2;
+    }
+    .stills .lede {
+      order: 3;
+    }
+    .stills .arrow-link,
+    .stills .button {
+      order: 4;
+      margin-top: 32px;
+    }
+    .stills .crop,
+    .stills .parts,
+    .stills .lede {
+      margin-top: 48px;
+    }
+  }
+  @media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+    .journey {
+      height: 250vh;
+    }
   }
 </style>

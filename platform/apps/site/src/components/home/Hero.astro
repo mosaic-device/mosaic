@@ -192,20 +192,54 @@ import { links } from './links'
       display: flex;
       flex-direction: column;
     }
+    /* A lighter bar on phones and tablets: a smaller wordmark, and Docs and
+       GitHub as matching text links in 44px tap areas, without the outline,
+       so the first screen's only button is the hero's. */
     .nav {
       position: relative;
       padding: 0;
-      height: 72px;
+      height: 64px;
       margin-bottom: 48px;
     }
-    .links {
-      gap: 20px;
+    .wordmark {
+      font-size: 16px;
     }
-    /* The device first, then the copy under it; room below the device for
-       its light to fade out. */
+    .links {
+      gap: 24px;
+    }
+    .links a,
+    .links .github {
+      display: flex;
+      align-items: center;
+      height: 44px;
+      padding: 0;
+      border: 0;
+      color: var(--color-muted-foreground);
+      font-weight: 400;
+    }
+    .links .github svg {
+      display: none;
+    }
+
+    /* Like the sections after it: the headline, the device with its case
+       inside the margins, then the line and the button. The strip's light
+       fades out 17.3% of the width below the case (87% of a render 1/0.44
+       wide and half as tall, less the case's lower half), so the line starts
+       just past it. */
+    .copy {
+      display: contents;
+    }
+    h1 {
+      order: 1;
+    }
     .scene {
+      order: 2;
       position: relative;
-      margin: 32px -3% 20%;
+      margin: 48px 0 17.3%;
+    }
+    .row {
+      order: 3;
+      gap: 32px 40px;
     }
   }
 </style>

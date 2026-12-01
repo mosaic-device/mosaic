@@ -28,6 +28,20 @@ for (let row = 0; row < 10; row++)
       shade: shades[(((col + 2 * row) % 5) + 5) % 5],
     })
   }
+
+// Below 900px, a small wall: 7 columns of 5 rows around one card, the
+// headline, which takes columns 2 to 6 of rows 2 to 4.
+const phoneTiles = []
+for (let row = 0; row < 5; row++)
+  for (let col = 0; col < 7; col++) {
+    if (row >= 1 && row <= 3 && col >= 1 && col <= 5) continue
+    phoneTiles.push({
+      col: col + 1,
+      row: row + 1,
+      mark: services[(((col - row) % 5) + 10) % 5]!.id,
+      shade: shades[(((col + 2 * row) % 5) + 5) % 5],
+    })
+  }
 ---
 
 <section
@@ -77,6 +91,17 @@ for (let row = 0; row < 10; row++)
     }
   </div>
   <div class="centre desktop-only" aria-hidden="true"></div>
+  <div class="phone-wall" aria-hidden="true">
+    {
+      phoneTiles.map((t) => (
+        <span class="phone-tile" style={`grid-column: ${t.col}; grid-row: ${t.row}`}>
+          <svg style={`fill-opacity: ${t.shade}`}>
+            <use href={`#logo-${t.mark}`} />
+          </svg>
+        </span>
+      ))
+    }
+  </div>
 
   <div class="copy">
     <h2 id="works-title" class="display" style="--size: 40">
@@ -176,30 +201,98 @@ for (let row = 0; row < 10; row++)
     margin-top: 32px;
   }
 
-  /* The services as a plain row, for phones; on desktop the wall shows them. */
+  /* The services stay listed for screen readers; the wall shows them. */
   .marks {
-    display: flex;
-    gap: 12px;
-    margin-top: 32px;
-    padding: 0;
-    list-style: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
   }
-  .marks li {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 52px;
-    height: 52px;
-    box-sizing: border-box;
-    border: 1px solid #161718;
-    border-radius: 12px;
-    background: #0d0e0e;
+  .phone-wall {
+    display: none;
   }
-  .marks svg {
-    width: 22px;
-    height: 22px;
-    fill: var(--color-foreground);
-    fill-opacity: 0.4;
+
+  /*
+   * Below 900px: the desktop wall in small tiles, 46px on a phone and 70px on
+   * a tablet, bleeding past the margins and fading at the sides, with the
+   * headline on the card in its middle. The line and the link follow,
+   * left-aligned like every other section.
+   */
+  @media (max-width: 899.98px) {
+    .works {
+      --tile: 46px;
+      --gap: 8px;
+      --wall: calc(7 * var(--tile) + 6 * var(--gap));
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .copy {
+      display: contents;
+    }
+    .phone-wall {
+      display: grid;
+      grid-area: 1 / 1;
+      grid-template-columns: repeat(7, var(--tile));
+      grid-template-rows: repeat(5, var(--tile));
+      gap: var(--gap);
+      width: var(--wall);
+      margin-left: calc(50% - var(--wall) / 2);
+      mask-image: linear-gradient(
+        90deg,
+        transparent,
+        #000 14%,
+        #000 86%,
+        transparent
+      );
+    }
+    .phone-tile {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      border: 1px solid #161718;
+      border-radius: calc(var(--tile) * 0.22);
+      background: #0d0e0e;
+    }
+    .phone-tile svg {
+      width: calc(var(--tile) * 0.4);
+      height: calc(var(--tile) * 0.4);
+      fill: var(--color-foreground);
+    }
+    h2 {
+      grid-area: 1 / 1;
+      z-index: 1;
+      place-self: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      width: calc(5 * var(--tile) + 4 * var(--gap));
+      height: calc(3 * var(--tile) + 2 * var(--gap));
+      padding: 0 16px;
+      border: 1px solid var(--color-surface-raised);
+      border-radius: calc(var(--tile) * 0.3);
+      background: #121314;
+      text-align: center;
+    }
+    .lede {
+      grid-row: 2;
+      margin-top: 48px;
+      text-align: left;
+    }
+    .arrow-link {
+      grid-row: 3;
+      justify-self: start;
+    }
+  }
+
+  @media (min-width: 600px) and (max-width: 899.98px) {
+    .works {
+      --tile: 70px;
+      --gap: 10px;
+    }
   }
 
   @media (min-width: 900px) {
@@ -207,14 +300,6 @@ for (let row = 0; row < 10; row++)
       position: absolute;
       inset: 0;
       justify-content: center;
-    }
-    .marks {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0 0 0 0);
     }
   }
 </style>

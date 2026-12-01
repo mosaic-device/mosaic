@@ -85,17 +85,28 @@ import calm from '@mosaic/assets/renders/calm.avif'
     .calm {
       display: flex;
       flex-direction: column;
+      overflow-x: clip;
     }
     .desktop-break {
       display: none;
     }
-    /* The case ends 18.5% above the render's foot, where only light fades
-       out, so pull the section's foot up to the case: 18.5% of a 16:9 height
-       is 10.4% of the render's width. */
+    /* The heading, the device, then the promises, like waits. The case spans
+       61.5% of the render's width, so the render is widened to put the case
+       on the margins, like every device on a phone; it starts 18.2% in, so
+       the render shifts to put it on the left margin. Its top is 13% down the
+       16:9 render and its foot 18.5% up, so the heading keeps 48px above the
+       case and the list's first rule sits 32px below it, its first name 48. */
+    .copy {
+      display: contents;
+    }
     .render {
       order: 1;
-      width: calc(100% + 2 * var(--gutter));
-      margin: 24px calc(-1 * var(--gutter)) calc(-0.104 * (100% + 2 * var(--gutter)));
+      width: calc(100% / 0.615);
+      margin: calc(48px - 11.9%) -33% calc(32px - 16.9%) -29.6%;
+    }
+    .promises {
+      order: 2;
+      margin-top: 0;
     }
   }
 </style>
