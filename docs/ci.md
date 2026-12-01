@@ -54,6 +54,8 @@ cargo test --locked --all-targets --manifest-path platform/apps/companion/src-ta
 
 Tauri needs the webview built before Rust compiles, hence the first command. `pnpm companion:check` runs the format and Clippy steps without `--locked` or `--all-targets`. There are no Rust tests yet, so `cargo test` only proves the tests compile. CI does not build desktop installers.
 
+On Linux, Tauri needs the WebKitGTK, OpenSSL, AppIndicator and librsvg development packages listed in the job's `TAURI_APT_PACKAGES`. CI downloads them once per runner image and caches the `.deb` files, so later runs install them without contacting Ubuntu's mirrors. The download step has its own 8-minute timeout and retries failed fetches, so a slow mirror fails the job early; re-run it once the mirror recovers.
+
 ### Generated code
 
 ```sh
@@ -95,7 +97,7 @@ The build uses its own directory and `sdkconfig`, so your local configuration ca
 
 Action revisions and the firmware image are pinned to immutable SHAs and digests. Ubuntu packages and Python patch releases still update, so the environment is not fully hermetic; each job's setup logs show its installed tools. Update a tool's declaration, this table and [setup](setup.md) together, and when changing firmware tooling verify both the host tests and a clean firmware build.
 
-The firmware build uses the official image rather than installing ESP-IDF, but a fresh runner still pulls the image and downloads managed components. Firmware build state is deliberately not cached; measure job timings before optimizing. Other jobs cache packages and Cargo output, but none depend on a cache hit.
+The firmware build uses the official image rather than installing ESP-IDF, but a fresh runner still pulls the image and downloads managed components. Firmware build state is deliberately not cached; measure job timings before optimizing. Other jobs cache packages and Cargo output, but none depend on a cache hit; the Rust job's apt cache is keyed on the runner image version and its package list, so an image update downloads the packages again.
 
 ## Not covered by CI
 
