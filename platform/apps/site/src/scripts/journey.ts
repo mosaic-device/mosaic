@@ -36,6 +36,8 @@ const MOVE_START = 0.06
 const MOVE_END = 0.55
 const SETTLE_END = 0.8
 const A_FPS = 24
+// The reveal's first frame fades in over this long, in ms.
+const REVEAL_FADE = 250
 // The notification loop, in ms: it starts once the reveal has landed. The
 // light runs from your accounts into your server and on into Mosaic, the
 // ring glows, the light runs on to your laptop, the ring fades, then a rest.
@@ -114,7 +116,10 @@ export function playJourney(section: HTMLElement) {
       })
   }
 
-  // Start loading well before the shot, and play the reveal once it is in view.
+  // Start loading well before the shot, and play the reveal once the plate,
+  // in the lower part of the stage, is on screen, rather than along the
+  // bottom of the window. The stage is a screen tall, so this is its top
+  // within the top quarter of the window.
   new IntersectionObserver(
     ([e]) => {
       if (e?.isIntersecting) loadAll()
@@ -128,7 +133,7 @@ export function playJourney(section: HTMLElement) {
       revealedAt ??= performance.now()
       request()
     },
-    { threshold: 0.3 },
+    { threshold: 0.75 },
   )
   reveal.observe(stage)
   // The loop only runs while the stage is on screen.
@@ -340,8 +345,10 @@ export function playJourney(section: HTMLElement) {
         t < 0
           ? 0
           : easeOut(step(t, ...RING_UP)) * (1 - smooth(step(t, ...RING_DOWN)))
-      if (images) {
-        draw(images.a[i]!)
+      // Nothing shows until the reveal starts: its first frame is mid-build,
+      // so it fades in from the empty stage rather than waiting on screen.
+      if (images && ms >= 0) {
+        draw(images.a[i]!, easeOut(ms / REVEAL_FADE))
         const ring = Math.max(pulse, nearing)
         if (ring > 0) draw(images.ring, ring)
       }
