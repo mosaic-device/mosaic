@@ -84,7 +84,10 @@ function buttons(labels) {
 // The service and its detail, on the screen's left margin.
 function sourceRow(name, detail) {
   const name_ = text(name, 26, 89, 13, { weight: 500 })
-  return name_.svg + text(detail, 26 + name_.width + 10, 89, 13, { fill: C.muted }).svg
+  return (
+    name_.svg +
+    text(detail, 26 + name_.width + 10, 89, 13, { fill: C.muted }).svg
+  )
 }
 
 const variants = {

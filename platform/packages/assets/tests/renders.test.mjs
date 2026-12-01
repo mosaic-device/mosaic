@@ -28,7 +28,9 @@ test('the journey has every frame, the pipe mask and an anchor set for each', as
     ...Array.from({ length: journey.b }, (_, i) => `b-${pad(i)}`),
   ]
   for (const name of frames) {
-    const { width, height } = await sharp(file(`journey/${name}.avif`)).metadata()
+    const { width, height } = await sharp(
+      file(`journey/${name}.avif`),
+    ).metadata()
     assert.deepEqual([width, height], journey.size, `${name} is full size`)
   }
   for (const pipe of ['accounts', 'mosaic', 'laptop'])
