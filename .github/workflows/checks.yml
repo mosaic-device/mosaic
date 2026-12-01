@@ -24,6 +24,50 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    # Pull requests skip the jobs their changes can't affect. Pushes and manual runs, or a failure here, run everything.
+    outputs:
+      rust: ${{ steps.filter.outputs.rust || 'true' }}
+      firmware: ${{ steps.filter.outputs.firmware || 'true' }}
+      pcb: ${{ steps.filter.outputs.pcb || 'true' }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            workflow: &workflow
+              - .github/workflows/checks.yml
+            rust:
+              - *workflow
+              - platform/apps/companion/**
+              - platform/packages/tokens/**
+              - platform/packages/typescript-config/**
+              - rust-toolchain.toml
+              - package.json
+              - pnpm-lock.yaml
+              - pnpm-workspace.yaml
+              - .nvmrc
+            firmware:
+              - *workflow
+              - firmware/**
+              - platform/packages/tokens/**
+              - platform/packages/protocols/**
+              - scripts/firmware.py
+              - scripts/firmware_test.py
+              - scripts/firmware_host_tests.py
+              - scripts/format-firmware.mjs
+              - .nvmrc
+            pcb:
+              - *workflow
+              - hardware/pcb/**
+              - scripts/pcb.py
+
   web:
     name: Web
     runs-on: ubuntu-24.04
@@ -78,6 +122,8 @@ jobs:
 
   rust:
     name: Rust
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -160,6 +206,8 @@ jobs:
 
   firmware-host:
     name: Firmware host checks
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.firmware != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -187,6 +235,8 @@ jobs:
 
   firmware-preview:
     name: Firmware preview (${{ matrix.os }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.firmware != 'false' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -218,6 +268,8 @@ jobs:
 
   firmware-build:
     name: Firmware build
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.firmware != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     container:
@@ -252,6 +304,8 @@ jobs:
 
   pcb:
     name: PCB
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.pcb != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     container:
