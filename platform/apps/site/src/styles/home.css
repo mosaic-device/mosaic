@@ -1,0 +1,305 @@
+/*
+ * The homepage is drawn on a 1440 × 900 canon. Each section is a "stage" that keeps
+ * that canon's proportions: --u is one canon pixel at the current width, so a
+ * section looks the same at any desktop width. Below 1100px the stages turn into
+ * ordinary stacked flow.
+ *
+ * The canon divides the frame into ninths: columns every 160 and rows every 100.
+ * Every section shares one content block, x 160 to 1280; nothing reaches past
+ * it but full-bleed fields and the light. Inside the block, edges sit on the
+ * 160 lines, or on the 80 half-steps where a piece needs finer placement.
+ *
+ * Sections sit 240 apart: 120 from a stage's top to its first text, device or
+ * tile, and 120 from its last to its foot. Light fading off a render doesn't
+ * count. The works-with wall fades in over its own top and bottom, reading as
+ * solid about 60 in, so it takes the other 60 from the pauses either side.
+ *
+ * Stacked below 1100px, every section keeps 80px above and below instead, and
+ * shares one rhythm inside: section headings 32px (the hero's 40), ledes
+ * 16px, 16 from a heading to its lede, 32 to a button or link, 24 between
+ * list items, and 48 between copy and a device's case. Each device's case
+ * spans the column, inside the side margins.
+ */
+@import '@mosaic/assets/fonts.css';
+@import '@mosaic/tokens/css/dark.css';
+
+:root {
+  color-scheme: dark;
+  /* Colours the design uses beyond the tokens: the device and the light. */
+  --device-top: #1d1e20;
+  --device-bottom: #131415;
+  --device-edge: #2e3133;
+  --hairline: #1b1c1e;
+  --warm: 255 160 80;
+}
+
+html {
+  background: var(--color-background);
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-family-sans);
+  font-size: 17px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--color-foreground);
+  text-decoration: none;
+}
+a:hover {
+  color: var(--color-focus);
+}
+a:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+  border-radius: var(--radius-sm);
+}
+::selection {
+  background: var(--color-selected-border);
+}
+
+h1,
+h2,
+h3,
+p,
+ul {
+  margin: 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Buttons and links shared by every section. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 48px;
+  padding: 0 22px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-foreground);
+  font-size: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 150ms ease;
+}
+.button:hover {
+  background: var(--color-surface-raised);
+  color: var(--color-foreground);
+}
+.button.primary {
+  padding: 0 24px;
+  border-color: transparent;
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+}
+.button.primary:hover {
+  background: var(--color-primary-hover);
+}
+.arrow-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+/* ---------------------------------------------------------------- stages */
+.stage {
+  position: relative;
+  container-type: inline-size;
+  width: min(100%, 1440px);
+  margin: 0 auto;
+}
+.stage > * {
+  --u: calc(100cqw / 1440);
+}
+
+@media (min-width: 1100px) {
+  .stage {
+    aspect-ratio: 1440 / var(--h, 900);
+  }
+  /* Place a child on the canon: --x, --y, --w (and optionally --r, --b). */
+  .at {
+    position: absolute;
+    left: calc(var(--x, 0) * var(--u));
+    top: calc(var(--y, 0) * var(--u));
+    width: calc(var(--w) * var(--u));
+  }
+}
+
+/*
+ * Below 1100px the page is one column: 24px from the edge on a phone, a centred
+ * 640px column on a tablet. Every section gets the same space above and below.
+ */
+:root {
+  --gutter: max(24px, calc((100vw - 640px) / 2));
+}
+@media (max-width: 1099.98px) {
+  .stage {
+    padding: 80px var(--gutter);
+    box-sizing: border-box;
+  }
+  .desktop-only {
+    display: none !important;
+  }
+}
+
+/* Headings scale with the canon on desktop and settle at phone sizes below. */
+.display {
+  text-wrap: balance;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+}
+.lede {
+  color: var(--color-muted-foreground);
+  line-height: 1.6;
+}
+@media (min-width: 1100px) {
+  .display {
+    font-size: calc(var(--size, 48) * var(--u));
+  }
+  .lede {
+    font-size: max(15px, calc(17 * var(--u)));
+  }
+}
+@media (max-width: 1099.98px) {
+  /* One heading size for every section, 32px on a phone up to 48px on a
+     tablet, and the hero's a quarter larger so it stays the largest. */
+  .display {
+    font-size: clamp(32px, 8.5vw, 48px);
+  }
+  h1.display {
+    font-size: calc(1.25 * clamp(32px, 8.5vw, 48px));
+  }
+  .lede {
+    font-size: 16px;
+  }
+  .list {
+    gap: 24px;
+  }
+}
+
+/*
+ * Every short list on the page reads the same way: a name in the foreground,
+ * then one line of muted detail under it.
+ */
+.list-name {
+  display: block;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--color-foreground);
+}
+.list-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--color-muted-foreground);
+}
+.list {
+  display: grid;
+  gap: 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The works-with wall's share of the 120 either side, from the spacing rule. */
+@media (min-width: 1100px) {
+  .pause {
+    height: min(60px, 4.167vw);
+  }
+}
+
+/* ------------------------------------------------- labels on a render */
+/*
+ * Labels that point at a part of a rendered frame. Script sets --ax and --ay,
+ * the point in stage pixels.
+ */
+.anchored {
+  position: absolute;
+  z-index: 3;
+  opacity: 0;
+  pointer-events: none;
+}
+.anchored .name {
+  display: block;
+  font-size: max(13px, calc(16 * var(--u)));
+  font-weight: 500;
+  line-height: 1.35;
+}
+.anchored .note {
+  display: block;
+  font-size: max(12px, calc(13 * var(--u)));
+  line-height: 1.5;
+  color: var(--color-muted-foreground);
+}
+/*
+ * In a column at --col, at --ly (script sets it; the point's height unless
+ * labels would overlap), with a dashed leader back to the point. Script sets
+ * the leader's --len and --angle.
+ */
+.anchored.column {
+  left: calc(var(--col) * var(--u));
+  top: var(--ly, var(--ay));
+  transform: translateY(-0.7em);
+}
+.anchored.column::before {
+  content: '';
+  position: absolute;
+  right: calc(100% + 8px);
+  top: 0.7em;
+  width: var(--len, 0px);
+  border-top: 1px dashed var(--color-border);
+  transform: rotate(var(--angle, 0rad));
+  transform-origin: right center;
+}
+/* Centred on the point, nudged by --dx and --dy (in ems). */
+.anchored.at {
+  left: var(--ax);
+  top: var(--ay);
+  width: max-content;
+  text-align: center;
+  transform: translate(
+    calc(-50% + var(--dx, 0) * 1em),
+    calc(-50% + var(--dy, 0) * 1em)
+  );
+}
+/* Centred just above the point, or below it and running away from an edge
+ * that slopes down to the left or right. */
+.anchored.at.above {
+  transform: translate(-50%, calc(-100% - 12px));
+}
+.anchored.at.below-left {
+  text-align: right;
+  transform: translate(-100%, 12px);
+}
+.anchored.at.below-right {
+  text-align: left;
+  transform: translate(0, 12px);
+}

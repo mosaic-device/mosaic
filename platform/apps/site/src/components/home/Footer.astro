@@ -1,0 +1,60 @@
+---
+// The page ends on one quiet row: the wordmark, and where to go for more.
+import { links } from './links'
+---
+
+<footer class="footer">
+  <div class="row">
+    <a class="wordmark" href={links.home}>MOSAIC</a>
+    <nav class="links" aria-label="Footer">
+      <a href={links.docs}>Docs</a>
+      <a href={links.github}>GitHub</a>
+    </nav>
+  </div>
+</footer>
+
+<style>
+  /* On the page's 160 px margins, scaled with it, never under 24 px. */
+  .footer {
+    width: min(100%, 1440px);
+    margin: 0 auto;
+    padding: 0 max(24px, min(160px, 11.111vw));
+    box-sizing: border-box;
+  }
+  @media (max-width: 1099.98px) {
+    .footer {
+      padding: 0 var(--gutter);
+    }
+  }
+  /* No divider: the space above sets it apart from the section before. The
+     widest margin is below, as on the canon, so the page settles at the end. */
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: clamp(24px, 2.778vw, 40px) 0 clamp(64px, 6.667vw, 96px);
+  }
+  .wordmark {
+    font-family: var(--font-family-brand);
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: 0.34em;
+    color: var(--color-muted-foreground);
+  }
+  .links {
+    display: flex;
+    gap: 32px;
+    font-size: 14px;
+  }
+  .links a,
+  .wordmark {
+    transition: color 150ms ease;
+  }
+  .links a {
+    color: var(--color-muted-foreground);
+  }
+  .links a:hover,
+  .wordmark:hover {
+    color: var(--color-foreground);
+  }
+</style>

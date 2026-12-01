@@ -1,0 +1,47 @@
+/* Starlight's theme, mapped onto the Mosaic tokens. */
+:root,
+:root[data-theme='dark'] {
+  --sl-font: var(--font-family-sans);
+  --sl-font-mono: var(--font-family-mono);
+
+  --sl-color-white: var(--color-foreground);
+  --sl-color-gray-1: color-mix(
+    in srgb,
+    var(--color-foreground) 85%,
+    var(--color-muted-foreground)
+  );
+  --sl-color-gray-2: color-mix(
+    in srgb,
+    var(--color-foreground) 50%,
+    var(--color-muted-foreground)
+  );
+  --sl-color-gray-3: var(--color-muted-foreground);
+  --sl-color-gray-4: var(--color-low-emphasis);
+  --sl-color-gray-5: var(--color-border);
+  --sl-color-gray-6: var(--color-surface);
+  --sl-color-black: var(--color-background);
+
+  /* Neutral, like the homepage: links in the foreground, with lavender kept
+     for hover and focus. */
+  --sl-color-accent-low: var(--color-surface-raised);
+  --sl-color-accent: var(--color-muted-foreground);
+  --sl-color-accent-high: var(--color-foreground);
+}
+
+a:hover {
+  color: var(--color-focus);
+}
+
+/* The current page in the sidebar: a raised row, not a filled pill. */
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover {
+  background-color: var(--color-surface-raised);
+  color: var(--color-foreground);
+  font-weight: 500;
+}
+
+/* The wordmark is wide and thin; size it like the homepage header. */
+.site-title img {
+  height: 14px;
+  width: auto;
+}

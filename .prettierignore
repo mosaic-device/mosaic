@@ -15,3 +15,5 @@ platform/apps/server/
 # Generator-owned formatting; asset tests validate committed outputs.
 platform/packages/assets/metadata/coverage.json
 platform/packages/assets/web/fonts.css
+platform/packages/assets/renders/journey.json
+.astro/

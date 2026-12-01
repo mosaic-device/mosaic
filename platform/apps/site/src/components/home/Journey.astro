@@ -1,0 +1,393 @@
+---
+// S5 and S6 as one pinned shot, from rendered frames (pnpm render-site).
+// It opens on your server's world: the device lands on the plate and your
+// server and laptop rise (played once, on a timer), then light runs through
+// the pipes joining them, on a loop. Then scroll pushes in on the device; it
+// lifts off, lies down and comes apart, finishing as S6's copy and labels
+// settle, and holds. Phones and reduced motion get two stills.
+import journey from '@mosaic/assets/renders/journey.json'
+import { links } from './links'
+
+const files = import.meta.glob<string>(
+  '../../../../../packages/assets/renders/journey/*.avif',
+  { eager: true, query: '?url', import: 'default' },
+)
+// Version the frames by the render data, so a re-render is never mixed with
+// frames the browser cached from the last one (built files are hashed anyway).
+let hash = 0
+for (const c of JSON.stringify([journey.anchors, journey.pipes])) hash = (hash * 31 + c.charCodeAt(0)) | 0
+const version = (hash >>> 0).toString(36)
+const url = (name: string) => {
+  const key = Object.keys(files).find((k) => k.endsWith(`/${name}.avif`))
+  if (!key) throw new Error(`missing render journey/${name}.avif`)
+  const file = files[key]!
+  return `${file}${file.includes('?') ? '&' : '?'}v=${version}`
+}
+const pad = (n: number) => String(n).padStart(2, '0')
+const frames = {
+  a: Array.from({ length: journey.a }, (_, i) => url(`a-${pad(i)}`)),
+  ring: url('a-ring'),
+  pipes: url('pipes'),
+  b: Array.from({ length: journey.b }, (_, i) => url(`b-${pad(i)}`)),
+}
+const data = { ...journey, frames }
+
+const parts = [
+  { part: 'dial', name: 'Push knob', note: 'Lit by an LED ring' },
+  { part: 'acrylic', name: 'Acrylic front', note: 'Over the screen' },
+  { part: 'display-board', name: '5" touch display', note: 'ESP32-P4, Wi-Fi 6' },
+  { part: 'carrier-pcb', name: 'Carrier PCB', note: 'Links knob and LEDs' },
+  { part: 'encoder', name: 'Rotary encoder', note: 'Turn and press' },
+  { part: 'case-outer', name: 'Case', note: '3D-printed' },
+]
+
+const serverCopy = {
+  title: ['Your server.', 'Your tokens.'],
+  body: [
+    "Mosaic runs on a server you host, in Docker or as a single binary, and talks to your accounts directly. There's no Mosaic cloud and nothing to sign up for.",
+  ],
+}
+const arrow = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="m13 6 6 6-6 6"></path></svg>`
+---
+
+<section class="journey" aria-labelledby="server-title layers-title">
+  <!-- Desktop with motion: one pinned shot. -->
+  <div class="pin motion-only">
+    <div class="stage">
+      <img class="poster" src={frames.ring} alt="" />
+      <canvas
+        role="img"
+        aria-label="Your server, Mosaic and your laptop together on one plate, your accounts outside it; then Mosaic lifts off, lies down and comes apart into its layers: push knob and its LED ring, acrylic front, 5-inch touch display, carrier PCB, rotary encoder and 3D-printed case"
+      ></canvas>
+
+      <div class="copy server-copy at" style="--x: 160; --y: 100; --w: 360">
+        <h2 id="server-title" class="display">
+          {serverCopy.title[0]}<br />{serverCopy.title[1]}
+        </h2>
+        {serverCopy.body.map((p) => <p class="lede">{p}</p>)}
+        <a class="arrow-link" href={links.selfHosting}
+          >Read the self-hosting guide <Fragment set:html={arrow} /></a
+        >
+      </div>
+
+      <div class="copy layers-copy">
+        <h2 id="layers-title" class="display">
+          Built by you.
+        </h2>
+        <p class="lede">
+          Order the carrier PCB, print the case, wire it up and flash the
+          firmware. The build guide takes you from parts list to first boot.
+        </p>
+        <a class="button primary" href={links.build}>Read the build guide</a>
+      </div>
+
+      <div class="anchored at above" data-anchor="serverTop" data-group="server" aria-hidden="true">
+        <span class="name">Your server</span>
+        <span class="note">Connects your accounts</span>
+      </div>
+      <div class="anchored at below-right" data-anchor="mosaicBelow" data-group="server" aria-hidden="true">
+        <span class="name">Mosaic</span>
+        <span class="note">On your desk</span>
+      </div>
+      <div class="anchored at below-left" data-anchor="laptopBelow" data-group="server" aria-hidden="true">
+        <span class="name">Companion app</span>
+        <span class="note">On your laptop</span>
+      </div>
+      <div class="anchored at above accounts-label" data-anchor="accounts" data-group="server" aria-hidden="true">
+        <span class="name">Your accounts</span>
+        <span class="note">Where notifications start</span>
+      </div>
+      {
+        parts.map((p) => (
+          <div class="anchored column" style="--col: 1160" data-anchor={p.part} data-group="layers" aria-hidden="true">
+            <span class="name">{p.name}</span>
+            <span class="note">{p.note}</span>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+
+  <!-- Reduced motion: the two moments as stills, each cropped to its subject. -->
+  <div class="stills still-only">
+    <div class="stage">
+      <h2 class="display">{serverCopy.title[0]}<br />{serverCopy.title[1]}</h2>
+      {serverCopy.body.map((p) => <p class="lede">{p}</p>)}
+      <a class="arrow-link" href={links.selfHosting}
+        >Read the self-hosting guide <Fragment set:html={arrow} /></a
+      >
+      <div class="crop plate">
+        <img
+          src={frames.ring}
+          loading="lazy"
+          alt="Your server, Mosaic and your laptop together on one plate, your accounts outside it"
+        />
+      </div>
+    </div>
+    <div class="stage">
+      <h2 class="display">Built by you.</h2>
+      <p class="lede">
+        Order the carrier PCB, print the case, wire it up and flash the
+        firmware. The build guide takes you from parts list to first boot.
+      </p>
+      <a class="button primary" href={links.build}>Read the build guide</a>
+      <div class="crop layers">
+        <img
+          src={frames.b[frames.b.length - 1]}
+          loading="lazy"
+          alt="Mosaic pulled apart into its layers"
+        />
+      </div>
+      <ul class="parts list" aria-label="Parts">
+        {
+          parts.map((p) => (
+            <li>
+              <span class="list-name">{p.name}</span> <span class="list-note">{p.note}</span>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </div>
+
+  <script type="application/json" id="journey-data" set:html={JSON.stringify(data)} />
+</section>
+
+<script>
+  import { playJourney } from '../../scripts/journey'
+
+  const section = document.querySelector<HTMLElement>('.journey')
+  const motion = matchMedia('(prefers-reduced-motion: no-preference)')
+  if (section && motion.matches) playJourney(section)
+</script>
+
+<style>
+  .motion-only {
+    display: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .motion-only {
+      display: flex;
+    }
+    .still-only {
+      display: none;
+    }
+    .journey {
+      height: 340vh;
+    }
+    .pin {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      height: 100svh;
+      align-items: center;
+    }
+  }
+  @media (min-width: 1100px) and (prefers-reduced-motion: no-preference) {
+    .pin .stage {
+      width: min(100%, 1440px, 160vh);
+      aspect-ratio: 1440 / 900;
+    }
+  }
+
+  canvas,
+  .poster {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .poster {
+    object-fit: cover;
+  }
+  .loaded .poster {
+    visibility: hidden;
+  }
+
+  .server-copy .lede {
+    margin-top: 24px;
+  }
+  .server-copy .lede + .lede {
+    margin-top: 16px;
+  }
+  .arrow-link {
+    margin-top: 32px;
+  }
+  .layers-copy {
+    position: absolute;
+    left: calc(160 * var(--u));
+    bottom: calc(120 * var(--u));
+    width: calc(360 * var(--u));
+    opacity: 0;
+  }
+  .layers-copy .lede {
+    margin-top: 24px;
+  }
+  .layers-copy .button {
+    margin-top: 32px;
+  }
+  .accounts-label {
+    margin-top: -8px;
+  }
+
+  /*
+   * The pinned shot below 1100px fills the screen, each moment like waits: its
+   * heading at the top, its picture beneath, then its line and link along the
+   * foot. The script frames the plate, and then the device with its labels in
+   * a column at the right, in the room between the heading and the line.
+   */
+  @media (max-width: 1099.98px) {
+    .pin .stage {
+      width: 100%;
+      height: 100%;
+      padding: 0;
+    }
+    .poster {
+      display: none;
+    }
+    .server-copy,
+    .layers-copy {
+      position: absolute;
+      left: var(--gutter);
+      right: var(--gutter);
+      width: auto;
+    }
+    /* The same 80px every stacked section keeps above and below. */
+    .server-copy,
+    .layers-copy {
+      top: 80px;
+      bottom: 80px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      pointer-events: none;
+    }
+    .server-copy > *,
+    .layers-copy > * {
+      pointer-events: auto;
+    }
+    .server-copy h2 + .lede,
+    .layers-copy h2 + .lede {
+      margin-top: auto;
+    }
+    .server-copy .lede + .lede {
+      margin-top: 16px;
+    }
+    .arrow-link,
+    .layers-copy .button {
+      margin-top: 32px;
+    }
+    .anchored.column {
+      left: auto;
+      right: var(--gutter);
+      width: max-content;
+    }
+  }
+  /* Phones: names only, and the labels under a point sit centred beneath it,
+     so none runs off the edge or into its neighbour. */
+  @media (max-width: 599.98px) {
+    .anchored .name + .note {
+      display: none;
+    }
+    .anchored.at.below-left,
+    .anchored.at.below-right {
+      text-align: center;
+      transform: translate(-50%, 12px);
+    }
+  }
+
+  /* Stills, for reduced motion: each frame cropped to its subject. */
+  .stills .stage {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    aspect-ratio: auto;
+  }
+  @media (min-width: 1100px) {
+    .stills .stage {
+      padding: calc(120 * var(--u)) calc(160 * var(--u));
+    }
+    .stills .stage > * {
+      max-width: calc(560 * var(--u));
+    }
+    .stills .stage > .crop {
+      max-width: none;
+      width: calc(800 * var(--u));
+      align-self: flex-end;
+    }
+  }
+  .stills .lede {
+    margin-top: 20px;
+  }
+  .stills .arrow-link,
+  .stills .button {
+    margin-top: 28px;
+  }
+  /*
+   * A window onto part of a frame: --x, --y, --w and --h are the subject's box
+   * as fractions of the 16:9 frame, so the frame is scaled and shifted
+   * to fill the window with just that box.
+   */
+  .crop {
+    position: relative;
+    width: 100%;
+    margin-top: 40px;
+    overflow: hidden;
+    aspect-ratio: calc(var(--w) * 16) / calc(var(--h) * 9);
+  }
+  .crop img {
+    position: absolute;
+    left: calc(var(--x) / var(--w) * -100%);
+    top: calc(var(--y) / var(--h) * -100%);
+    width: calc(100% / var(--w));
+    max-width: none;
+    height: auto;
+  }
+  .crop.plate {
+    --x: 0.405;
+    --y: 0.287;
+    --w: 0.443;
+    --h: 0.604;
+  }
+  .crop.layers {
+    --x: 0.421;
+    --y: 0.103;
+    --w: 0.358;
+    --h: 0.81;
+  }
+  .stills .crop.layers {
+    max-width: 480px;
+  }
+  .parts {
+    margin-top: 40px;
+  }
+  /* Phones and tablets, like waits: the heading, the picture and its parts,
+     then the line and the link. And a shorter pin, so the shot isn't a long
+     stretch of scrolling on a small screen. */
+  @media (max-width: 1099.98px) {
+    .stills .crop {
+      order: 1;
+    }
+    .stills .parts {
+      order: 2;
+    }
+    .stills .lede {
+      order: 3;
+    }
+    .stills .arrow-link,
+    .stills .button {
+      order: 4;
+      margin-top: 32px;
+    }
+    .stills .crop,
+    .stills .parts,
+    .stills .lede {
+      margin-top: 48px;
+    }
+  }
+  @media (max-width: 1099.98px) and (prefers-reduced-motion: no-preference) {
+    .journey {
+      height: 250vh;
+    }
+  }
+</style>

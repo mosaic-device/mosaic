@@ -1,0 +1,120 @@
+---
+// S3: the device at rest, with the screen off and warm light pooling
+// on the desk beneath it.
+import calm from '@mosaic/assets/renders/calm.avif'
+---
+
+<section class="stage calm" aria-labelledby="calm-title">
+  <img
+    class="render"
+    src={calm.src}
+    width={calm.width}
+    height={calm.height}
+    loading="lazy"
+    alt="Mosaic resting on a desk with its screen off, its knob ring softly lit, and warm light pooling beneath the case"
+  />
+
+  <div class="copy">
+    <h2 id="calm-title" class="display" style="--size: 48">
+      Calm, until<br class="desktop-break" /> it matters.
+    </h2>
+
+    <ul class="promises" aria-label="How Mosaic stays calm">
+      <li><strong class="list-name">Nothing blinks or spins.</strong> <span class="list-note">Every change fades.</span></li>
+      <li><strong class="list-name">Quiet hours.</strong> <span class="list-note">Only what's urgent gets through.</span></li>
+      <li><strong class="list-name">Dims with the room.</strong> <span class="list-note">A light sensor sets the brightness.</span></li>
+      <li><strong class="list-name">Amber means trouble.</strong> <span class="list-note">Like losing your server.</span></li>
+    </ul>
+  </div>
+</section>
+
+<style>
+  /* The device rests on the left, feathered into the page like the waits
+     render, mirroring that section's device on the right. The heading and
+     its promises hold one column on the right, centred on the device. */
+  .render {
+    display: block;
+    width: 100%;
+    height: auto;
+    mask-image:
+      linear-gradient(90deg, transparent, #000 10%, #000 88%, transparent),
+      linear-gradient(transparent 6%, #000 18%, #000 80%, transparent);
+    mask-composite: intersect;
+  }
+
+  .promises {
+    margin: 40px 0 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--hairline);
+  }
+  .promises li {
+    padding: 16px 0;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  /* The list is set in fixed px while the canon scales, so the column sets
+     the section's height, keeping 120 above and below it at any width, and
+     the device centres on it. */
+  @media (min-width: 1100px) {
+    .calm {
+      aspect-ratio: auto;
+    }
+    .render {
+      position: absolute;
+      left: 0;
+      top: 50%;
+      width: calc(960 * var(--u));
+      transform: translateY(-50%);
+    }
+    .copy {
+      position: relative;
+      box-sizing: border-box;
+      margin-left: calc(880 * var(--u));
+      width: calc(400 * var(--u));
+      padding: calc(120 * var(--u)) 0;
+    }
+    .promises {
+      margin-top: calc(40 * var(--u));
+    }
+  }
+
+  /* One column: the heading and its promises, then the device resting
+     beneath them, bleeding to the page edges. */
+  @media (max-width: 1099.98px) {
+    .calm {
+      display: flex;
+      flex-direction: column;
+      overflow-x: clip;
+    }
+    .desktop-break {
+      display: none;
+    }
+    /* The heading, the device, then the promises, like waits. The case spans
+       61.5% of the render's width, so the render is widened to put the case
+       on the margins, like every device on a phone; it starts 18.2% in, so
+       the render shifts to put it on the left margin. Its top is 13% down the
+       16:9 render and its foot 18.5% up, so the heading keeps 48px above the
+       case and the list's first rule sits 32px below it, its first name 48. */
+    .copy {
+      display: contents;
+    }
+    .render {
+      order: 1;
+      width: calc(100% / 0.615);
+      margin: calc(48px - 11.9%) -33% calc(32px - 16.9%) -29.6%;
+    }
+    .promises {
+      order: 2;
+      margin-top: 0;
+    }
+  }
+  /* On a tablet the light under the case runs past the list's first rule:
+     it fades out 10.5% of the width below the case, so the rule sits 16px
+     past that. */
+  @media (min-width: 600px) and (max-width: 1099.98px) {
+    .render {
+      margin-bottom: calc(16px - 6.4%);
+    }
+  }
+</style>

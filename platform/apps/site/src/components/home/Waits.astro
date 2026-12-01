@@ -1,0 +1,151 @@
+---
+// S2: one notification, annotated. A still of the moment it arrives: the
+// review request on screen, the ring blue, the strip beneath swelling blue.
+import waits from '@mosaic/assets/renders/waits.avif'
+---
+
+<section class="waits" aria-labelledby="waits-title">
+  <div class="stage" style="--h: 860">
+      <h2 id="waits-title" class="display at" style="--x: 160; --y: 160; --w: 700">
+        <span class="quiet">Your laptop interrupts.</span><br />Mosaic waits.
+      </h2>
+
+      <div class="scene at" style="--x: 434; --y: 315; --w: 892">
+        <img
+          class="render"
+          src={waits.src}
+          width={waits.width}
+          height={waits.height}
+          loading="lazy"
+          alt="Mosaic display showing a GitHub review request: Avery requested your review on #194. Its knob ring and the desk beneath it glow blue."
+        />
+      </div>
+
+      <ol class="callouts">
+        <li class="callout arrives at" style="--x: 1040; --y: 160; --w: 240">
+          <h3 class="list-name">It arrives</h3>
+          <p class="list-note">
+            The ring turns blue and stays blue until you look. The glow beneath
+            the device swells once.
+          </p>
+        </li>
+        <li class="callout at" style="--x: 160; --y: 446; --w: 240">
+          <h3 class="list-name">You glance</h3>
+          <p class="list-note">From your chair: Avery wants your review on #194, two minutes ago.</p>
+        </li>
+        <li class="callout at" style="--x: 160; --y: 614; --w: 240">
+          <h3 class="list-name">You decide</h3>
+          <p class="list-note">Approve it, dismiss it, or open it on your laptop.</p>
+        </li>
+      </ol>
+
+      <!-- Leaders from each callout to the part it describes. -->
+      <!-- The first leader drops from under its callout, wherever its note
+           ends (see .arrives below), to the dot on the knob. -->
+      <div class="leader desktop-only" aria-hidden="true">
+        <i class="dot" style="--x: 1194; --y: 480"></i>
+      </div>
+      <div class="leader desktop-only" aria-hidden="true">
+        <i class="line" style="--x: 416; --y: 483; --w: 124; --h: 1"></i>
+        <i class="dot" style="--x: 536; --y: 480"></i>
+      </div>
+      <div class="leader desktop-only" aria-hidden="true">
+        <i class="line" style="--x: 416; --y: 651; --w: 124; --h: 1"></i>
+        <i class="dot" style="--x: 536; --y: 648"></i>
+      </div>
+  </div>
+</section>
+
+<style>
+  /* Clip sideways only, so the feathered light can fade past the foot. */
+  .waits {
+    overflow-x: clip;
+  }
+  /* Keep the original framing for the callouts while the wider render
+     extends beyond the slot to feather the desk into the page. */
+  .scene {
+    aspect-ratio: 859 / 425;
+  }
+  .render {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: calc(100% * 2024 / 1718);
+    height: auto;
+    transform: translate(-50%, -50%);
+    mask-image:
+      linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent),
+      linear-gradient(transparent, #000 23%, #000 78%, transparent);
+    mask-composite: intersect;
+  }
+  .quiet {
+    color: var(--color-low-emphasis);
+  }
+
+  .callouts {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .leader i {
+    position: absolute;
+    left: calc(var(--x) * var(--u));
+    top: calc(var(--y) * var(--u));
+  }
+  .leader .line {
+    width: max(1px, calc(var(--w) * var(--u)));
+    height: max(1px, calc(var(--h) * var(--u)));
+    background: var(--color-muted-foreground);
+  }
+  /* Its line starts 12px under its note and runs to the knob's dot at
+     y 482, 158 in from the callout's left. */
+  @media (min-width: 1100px) {
+    .arrives::after {
+      content: '';
+      position: absolute;
+      left: calc(158 * var(--u));
+      top: calc(100% + 12px);
+      width: 1px;
+      height: calc(322 * var(--u) - 100% - 12px);
+      background: var(--color-muted-foreground);
+    }
+  }
+  .leader .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--color-foreground);
+  }
+
+  /* One column: the device and its light, then the three moments,
+     side by side once there's room. */
+  /* The case spans 90.1% of this slot (76.5% of a render 1.178 times as
+     wide), so the slot is widened to put the case on the margins, like
+     every device on a phone. The case's top sits 12% of the slot's width
+     below it and its foot 8% above the slot's foot, and the copy keeps 48px
+     from the case either side. */
+  @media (max-width: 1099.98px) {
+    .scene {
+      position: relative;
+      aspect-ratio: 1718 / 1074;
+      width: calc(100% / 0.901);
+      margin: calc(48px - 13.3%) -5.5% 0;
+    }
+    .callouts {
+      display: grid;
+      gap: 24px;
+      margin-top: calc(48px - 8.9%);
+    }
+  }
+  /* On a tablet the case is wide enough that its light runs past 48px: it
+     fades out 14% of the width below the case, so the callouts start 16px
+     past that. */
+  @media (min-width: 600px) and (max-width: 1099.98px) {
+    .callouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 24px;
+      margin-top: calc(5.1% + 16px);
+    }
+  }
+</style>

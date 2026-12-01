@@ -11,6 +11,7 @@ Run every command from the repository root. Install the tools for the pieces you
 | [Server](platform/apps/server/README.md)       | ASP.NET Core server: admin API, device WebSocket, serves the built admin app | .NET                | `pnpm server:dev`                             |
 | [Admin](platform/apps/admin/README.md)         | React web app for the device owner                                           | Node, server        | `pnpm admin:dev`                              |
 | [Companion](platform/apps/companion/README.md) | Tauri desktop app                                                            | Node, Rust/Tauri    | `pnpm companion:dev`                          |
+| [Site](platform/apps/site/README.md)           | Marketing site, docs and build guide                                         | Node                | `pnpm site:dev`                               |
 | [Device preview](firmware/README.md#preview)   | The real firmware running in a window on your computer                       | Python, CMake, SDL2 | `pnpm fw:preview`                             |
 | [Firmware](firmware/README.md#build-and-flash) | ESP32-P4 firmware for the Waveshare ESP32-P4-WIFI6-Touch-LCD-5               | ESP-IDF             | `pnpm fw:build`, then `pnpm fw:flash monitor` |
 | [Carrier PCB](hardware/pcb/README.md)          | Board that connects the encoder, light sensor and LEDs to the header         | KiCad 10            | `pnpm pcb:export`                             |
@@ -39,4 +40,5 @@ Do not hand-edit generated files.
 
 - **Design tokens** are generated automatically by web builds and firmware builds. To generate them by hand, run `pnpm generate-tokens`.
 - **Device protocol bindings** (C for the firmware, C# for the server) are committed, so builds don't need to generate them. After changing the schema, run `pnpm generate-protos` (needs access to `buf.build`) and commit the result. See [protocols](platform/packages/protocols/README.md).
+- **Site renders** of the device are committed. After changing the device model, run `pnpm render-site` (needs Blender); see [assets](platform/packages/assets/README.md#site-renders).
 - **Fonts, icons and sounds** are committed. Regenerate them only when their sources change; see [assets](platform/packages/assets/README.md#regenerate).

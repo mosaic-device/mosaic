@@ -1,0 +1,166 @@
+---
+// S7: open source, read top to bottom. The line, then each part as a link to
+// its folder in the repository, listed in two columns across the block.
+import { source } from './links'
+
+const parts = [
+  { name: 'Firmware', path: 'firmware' },
+  { name: 'Server', path: 'platform/apps/server' },
+  { name: 'Admin app', path: 'platform/apps/admin' },
+  { name: 'Companion app', path: 'platform/apps/companion' },
+  { name: 'Carrier PCB', path: 'hardware/pcb' },
+  { name: 'Case', path: 'hardware/cad' },
+]
+---
+
+<section class="stage open" style="--h: 560" aria-labelledby="open-title">
+  <h2 id="open-title" class="display at" style="--x: 160; --y: 120; --w: 1120; --size: 56">
+    Every part is open source.
+  </h2>
+
+  <ul class="parts at" style="--x: 160; --y: 248; --w: 1120" aria-label="Source for each part">
+    {
+      parts.map((p) => (
+        <li>
+          <a href={source(p.path)}>
+            <span class="name">{p.name}</span>
+            <span class="path">{p.path}/</span>
+            <svg
+              class="go"
+              aria-hidden="true"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M5 12h14" />
+              <path d="m13 6 6 6-6 6" />
+            </svg>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</section>
+
+<style>
+  h2 {
+    text-wrap: balance;
+  }
+  .parts {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .parts a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 16px;
+    align-items: center;
+    column-gap: 16px;
+    transition: color 150ms ease;
+  }
+  .name {
+    font-size: 17px;
+    font-weight: 500;
+  }
+  .path {
+    font-family: var(--font-family-mono);
+    font-size: 14px;
+    color: var(--color-muted-foreground);
+    overflow-wrap: anywhere;
+    transition: color 150ms ease;
+  }
+  .go {
+    color: var(--color-low-emphasis);
+    transition:
+      color 150ms ease,
+      transform 150ms ease;
+  }
+  .parts a:hover {
+    color: var(--color-foreground);
+  }
+  .parts a:hover .path,
+  .parts a:hover .go {
+    color: var(--color-foreground);
+  }
+  .parts a:hover .go {
+    transform: translateX(3px);
+  }
+
+  /* Desktop: two columns of three on the 160–640 and 800–1280 lines, each row
+     a name, its folder on the 160 line in from the name, and an arrow. */
+  @media (min-width: 1100px) {
+    .parts li {
+      border-top: 1px solid var(--hairline);
+    }
+    .parts {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(3, auto);
+      grid-auto-flow: column;
+      column-gap: calc(160 * var(--u));
+    }
+    .parts li:nth-child(3n) {
+      border-bottom: 1px solid var(--hairline);
+    }
+    .parts a {
+      grid-template-columns: max(calc(160 * var(--u)), 120px) minmax(0, 1fr) 16px;
+      column-gap: 0;
+      height: calc(64 * var(--u));
+      min-height: 48px;
+    }
+    /* Scale with the canon, like the other labels, so the longest name keeps
+       clear of its folder in a narrower window. */
+    .name {
+      font-size: max(13px, calc(17 * var(--u)));
+    }
+    .path {
+      font-size: max(12px, calc(14 * var(--u)));
+    }
+  }
+
+  /* Below 1100px, like every other list here: the name, then its folder in a
+     muted line under it, with the arrow beside them, each row between
+     hairlines. Two columns on a tablet. */
+  @media (max-width: 1099.98px) {
+    .parts {
+      display: grid;
+      margin-top: 32px;
+    }
+    /* Rows between hairlines, like the calm promises and the desktop. */
+    .parts li {
+      border-bottom: 1px solid var(--hairline);
+    }
+    .parts li:first-child {
+      border-top: 1px solid var(--hairline);
+    }
+    .parts a {
+      grid-template-areas: 'name go' 'path go';
+      padding: 16px 0;
+    }
+    .name {
+      grid-area: name;
+      line-height: 1.4;
+    }
+    .path {
+      grid-area: path;
+      margin-top: 4px;
+    }
+    .go {
+      grid-area: go;
+    }
+  }
+  @media (min-width: 600px) and (max-width: 1099.98px) {
+    .parts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 32px;
+    }
+    .parts li:nth-child(2) {
+      border-top: 1px solid var(--hairline);
+    }
+  }
+</style>
