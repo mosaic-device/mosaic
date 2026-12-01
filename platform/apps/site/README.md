@@ -2,7 +2,9 @@
 
 The Mosaic marketing site, docs and build guide, built with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build).
 
-Run it from the repository root:
+It's published to GitHub Pages at <https://mosaic-device.github.io/mosaic/> by the [Site workflow](../../../.github/workflows/pages.yml) whenever `main` changes. Every page lives under the `/mosaic/` base path, so link to other pages through `links` in `src/components/home/links.ts` rather than writing `/docs/` by hand.
+
+Run it from the repository root, then open <http://localhost:4321/mosaic/>:
 
 ```sh
 pnpm site:dev

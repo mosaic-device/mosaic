@@ -2,6 +2,8 @@
 
 [PR checks](../.github/workflows/checks.yml) runs on every pull request, on pushes to `main`, and on manual dispatch. Its eight jobs run independently and report failures separately. A new push cancels older runs for the same PR. Jobs have read-only repository permissions and never commit formatting fixes; run the [formatters](../README.md#check-your-changes) yourself.
 
+The [Site workflow](../.github/workflows/pages.yml) runs on pushes to `main` and on manual dispatch. It builds the marketing site and publishes it to GitHub Pages at <https://mosaic-device.github.io/mosaic/>; it needs the repository's Pages source set to GitHub Actions.
+
 Run commands from the repository root. [Setup](setup.md) covers installing each toolchain.
 
 ## Jobs
