@@ -1,6 +1,16 @@
 # Pull request checks
 
-[PR checks](../.github/workflows/checks.yml) runs on every pull request, on pushes to `main`, and on manual dispatch. Its eight jobs run independently and report failures separately. A new push cancels older runs for the same PR. Jobs have read-only repository permissions and never commit formatting fixes; run the [formatters](../README.md#check-your-changes) yourself.
+[PR checks](../.github/workflows/checks.yml) runs on every pull request, on pushes to `main`, and on manual dispatch. Its eight check jobs run independently and report failures separately. A new push cancels older runs for the same PR. Jobs have read-only repository permissions and never commit formatting fixes; run the [formatters](../README.md#check-your-changes) yourself.
+
+On a pull request, a first **Changed areas** job compares the changed files with each area's inputs, and the Rust, firmware and PCB jobs are skipped when nothing they depend on changed. A skipped job counts as passing for required checks. Web, .NET and Generated code always run. Pushes to `main`, manual runs and any change to the workflow run every job, and if Changed areas itself fails, every job runs.
+
+| Area     | Jobs                                                   | Runs when these change                                                                                                                                                                                 |
+| -------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Rust     | Rust                                                   | `platform/apps/companion/`, `platform/packages/tokens/`, `platform/packages/typescript-config/`, `rust-toolchain.toml`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.nvmrc`              |
+| Firmware | Firmware host checks, Firmware preview, Firmware build | `firmware/`, `platform/packages/tokens/`, `platform/packages/protocols/`, `scripts/firmware.py`, `scripts/firmware_test.py`, `scripts/firmware_host_tests.py`, `scripts/format-firmware.mjs`, `.nvmrc` |
+| PCB      | PCB                                                    | `hardware/pcb/`, `scripts/pcb.py`                                                                                                                                                                      |
+
+When a job gains an input outside these paths, add it to the job's filter in the workflow and to this table.
 
 The [Site workflow](../.github/workflows/pages.yml) runs on pushes to `main` that change the site or what it's built from (the tokens and assets packages, the workspace's dependencies and Node version), and on manual dispatch. It builds the marketing site and publishes it to GitHub Pages at <https://mosaic-device.github.io/mosaic/>; it needs the repository's Pages source set to GitHub Actions.
 
@@ -53,6 +63,8 @@ cargo test --locked --all-targets --manifest-path platform/apps/companion/src-ta
 ```
 
 Tauri needs the webview built before Rust compiles, hence the first command. `pnpm companion:check` runs the format and Clippy steps without `--locked` or `--all-targets`. There are no Rust tests yet, so `cargo test` only proves the tests compile. CI does not build desktop installers.
+
+CI installs Tauri's Linux prerequisites from Ubuntu's package mirror with retries. That step stops after 8 minutes, so a slow mirror fails the job early; re-run it once the mirror recovers.
 
 ### Generated code
 
