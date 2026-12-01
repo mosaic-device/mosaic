@@ -1,8 +1,11 @@
 ---
-title: Build guide
-description: Build a Mosaic from an off-the-shelf display board, a small carrier PCB and a 3D-printed enclosure.
+title: Coming soon
+description: The Mosaic build guide is being written. Until then, the carrier PCB and firmware READMEs cover the board and flashing.
+tableOfContents: false
+prev: false
+next: false
 ---
 
-Mosaic is built from an off-the-shelf display board, a small carrier PCB, a few modules and a 3D-printed enclosure.
+The build guide will take you from the parts list to first boot: ordering the carrier PCB, wiring it up, printing and assembling the enclosure, and flashing the firmware. It'll be published once the enclosure is finished.
 
-This guide is being written. Until then, the [carrier PCB](https://github.com/mosaic-device/mosaic/tree/main/hardware/pcb) and [firmware](https://github.com/mosaic-device/mosaic/tree/main/firmware) READMEs cover the board and flashing.
+Until then, the [carrier PCB](https://github.com/mosaic-device/mosaic/tree/main/hardware/pcb) and [firmware](https://github.com/mosaic-device/mosaic/tree/main/firmware) READMEs cover the board and flashing.

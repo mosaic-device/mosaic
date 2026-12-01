@@ -26,12 +26,11 @@ export default defineConfig({
         ThemeProvider: './src/components/DarkTheme.astro',
         ThemeSelect: './src/components/Empty.astro',
       },
+      // One coming-soon page each for now. Once the guides are written, make
+      // these groups that autogenerate from their directories.
       sidebar: [
-        { label: 'Docs', items: [{ autogenerate: { directory: 'docs' } }] },
-        {
-          label: 'Build guide',
-          items: [{ autogenerate: { directory: 'build' } }],
-        },
+        { label: 'Docs', link: '/docs/' },
+        { label: 'Build guide', link: '/build/' },
       ],
     }),
   ],
