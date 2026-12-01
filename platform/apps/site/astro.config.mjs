@@ -2,6 +2,9 @@ import { defineConfig } from 'astro/config'
 import starlight from '@astrojs/starlight'
 
 export default defineConfig({
+  // Published to GitHub Pages as a project site, under /mosaic/.
+  site: 'https://mosaic-device.github.io',
+  base: '/mosaic',
   integrations: [
     starlight({
       title: 'Mosaic',
