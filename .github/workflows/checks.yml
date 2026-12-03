@@ -266,6 +266,19 @@ jobs:
       - name: Build firmware preview
         run: python firmware/preview/run.py --build-only
 
+  # A skipped matrix job never expands, so its required per-OS checks would never report. This reports them instead.
+  firmware-preview-skipped:
+    name: Firmware preview (${{ matrix.os }})
+    needs: changes
+    if: ${{ needs.changes.outputs.firmware == 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    steps:
+      - run: echo "No firmware changes, so there is no preview to build."
+
   firmware-build:
     name: Firmware build
     needs: changes
