@@ -1,0 +1,15 @@
+{
+  "url": "https://github.com/login/oauth/access_token",
+  "status": 200,
+  "headers": {
+    "date": "Wed, 02 Dec 2026 21:20:03 GMT",
+    "content-type": "application/json; charset=utf-8",
+    "etag": "W/\"d0e3369ea9f22e52353eed311bfaadd0\"",
+    "cache-control": "max-age=0, private, must-revalidate"
+  },
+  "body": {
+    "access_token": "REDACTED",
+    "token_type": "bearer",
+    "scope": "notifications,repo"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "url": "https://api.github.com/notifications?all=true&per_page=1",
+  "status": 401,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "date": "Thu, 03 Dec 2026 00:43:24 GMT"
+  },
+  "body": {
+    "message": "Bad credentials",
+    "documentation_url": "https://docs.github.com/rest",
+    "status": "401"
+  }
+}

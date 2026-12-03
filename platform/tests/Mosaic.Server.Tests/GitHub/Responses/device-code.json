@@ -1,0 +1,17 @@
+{
+  "url": "https://github.com/login/device/code",
+  "status": 200,
+  "headers": {
+    "date": "Wed, 02 Dec 2026 21:18:52 GMT",
+    "content-type": "application/json; charset=utf-8",
+    "etag": "W/\"9a63d9b06f822132466c0b535730178e\"",
+    "cache-control": "max-age=0, private, must-revalidate"
+  },
+  "body": {
+    "device_code": "REDACTED",
+    "user_code": "REDACTED",
+    "verification_uri": "https://github.com/login/device",
+    "expires_in": 899,
+    "interval": 5
+  }
+}
