@@ -1,0 +1,18 @@
+{
+  "url": "https://api.github.com/notifications?all=true&since=2026-12-03T00%3A27%3A03Z&per_page=50",
+  "status": 200,
+  "headers": {
+    "date": "Thu, 03 Dec 2026 00:27:04 GMT",
+    "content-type": "application/json; charset=utf-8",
+    "x-poll-interval": "60",
+    "cache-control": "private, max-age=60, s-maxage=60",
+    "etag": "\"faa72a6d4164f0921288670d071857f9c6a79b4280d86850046e857189c5c34b\"",
+    "x-oauth-scopes": "notifications, repo",
+    "x-accepted-oauth-scopes": "notifications, repo",
+    "x-ratelimit-limit": "5000",
+    "x-ratelimit-remaining": "4997",
+    "x-ratelimit-reset": "1796261215",
+    "x-ratelimit-used": "3"
+  },
+  "body": []
+}

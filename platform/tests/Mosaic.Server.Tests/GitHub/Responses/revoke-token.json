@@ -1,0 +1,13 @@
+{
+  "url": "https://api.github.com/credentials/revoke",
+  "status": 202,
+  "headers": {
+    "date": "Thu, 03 Dec 2026 00:43:24 GMT",
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-limit": "60",
+    "x-ratelimit-remaining": "59",
+    "x-ratelimit-reset": "1796262204",
+    "x-ratelimit-used": "1"
+  },
+  "body": {}
+}
