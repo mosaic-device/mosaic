@@ -2,6 +2,8 @@
 
 Proposed addition to the [Notification Delivery Protocol](https://github.com/mosaic-device/mosaic/wiki/Notification-Delivery-Protocol) for [#186](https://github.com/mosaic-device/mosaic/issues/186). The application frame and pairing rules in the [Device Connection Protocol](https://github.com/mosaic-device/mosaic/wiki/Device-Connection-Protocol) still apply.
 
+When publishing, include actions in the page's scope, replace its statement that actions are deferred, and update the generated-envelope size rows in both protocol pages. The existing notification and receipt rows remain useful as legacy frame examples.
+
 ## Fields
 
 `events.proto` adds `Notification.actions` at field 7, `notification_action_request` to the device envelope at field 3, and `notification_action_result` to the server envelope at field 5. The additions are compatible with protocol v1. Older peers skip unknown fields and ignore unknown application payloads after `paired`.
@@ -22,4 +24,10 @@ The server must validate lengths and count before sending because the C# binding
 4. Recovery after a lost result is user-initiated and replays the same request ID. A result marked retryable allows a new attempt with a new ID. Require the usual confirmation for each new attempt that needs it. No background retry runs an action.
 5. The server records accepted attempts before the provider operation and retains enough state to recognize a replay while the action is available. An expired or unavailable action cannot be executed. After a restart or an ambiguous provider response, reconcile the provider's current state before repeating a write. For GitHub Approve, a review already submitted by the owner counts as success, including when several of the owner's devices received the review request.
 
+The result reason is user-facing copy from the integration. Use bounded messages for the failure cases in GitHub Integration §6, including a retryable reason for a transient connection failure when another attempt is safe. The WebSocket sender rejects a malformed result before encoding it. Provider responses and exception text are unsuitable as display reasons.
+
 [#190](https://github.com/mosaic-device/mosaic/issues/190) supplies the live action descriptor, [#191](https://github.com/mosaic-device/mosaic/issues/191) implements server execution and replay handling, and [#194](https://github.com/mosaic-device/mosaic/issues/194) implements the device interaction. Publish this addition to the Wiki after backend and firmware review.
+
+## ESP32-P4 stack verification
+
+Build a separate diagnostic image with `python scripts/firmware.py -B build/186-stack -D MOSAIC_CONNECTION_STACK_TRACE=ON build`. On the board, pair over TLS, send the `notification_full_actions` frame from the golden fixtures on the paired test session, and repeat after a reconnect. Record the lowest logged watermark from both the WebSocket and connection tasks and confirm the notification is received. The option is off in ordinary builds. CI's firmware build and the host stack estimate do not measure those runtime watermarks.

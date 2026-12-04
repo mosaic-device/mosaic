@@ -84,6 +84,26 @@ public sealed class NotificationRulesTests
         Assert.NotNull(NotificationRules.Check(notification));
     }
 
+    [Fact]
+    public void ActionResultChecksCorrelationAndFailureText()
+    {
+        var result = new NotificationActionResult
+        {
+            NotificationId = "n-0001",
+            ActionId = "approve",
+            RequestId = "0123456789abcdef0123456789abcdef",
+            Outcome = NotificationActionOutcome.FailedRetryable,
+            Reason = new string('é', 47) + "!",
+        };
+        Assert.Null(NotificationRules.Check(result));
+        Assert.NotNull(NotificationRules.Check(new NotificationActionResult(result) { NotificationId = "" }));
+        Assert.NotNull(NotificationRules.Check(new NotificationActionResult(result) { ActionId = "bad id" }));
+        Assert.NotNull(NotificationRules.Check(new NotificationActionResult(result) { RequestId = result.RequestId.ToUpperInvariant() }));
+        Assert.NotNull(NotificationRules.Check(new NotificationActionResult(result) { Reason = "" }));
+        Assert.NotNull(NotificationRules.Check(new NotificationActionResult(result) { Reason = "Bad\0reason" }));
+        Assert.NotNull(NotificationRules.Check(new NotificationActionResult(result) { Outcome = NotificationActionOutcome.Succeeded }));
+    }
+
     private static Notification Valid() => new()
     {
         Id = "n-0001",

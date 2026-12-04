@@ -22,12 +22,14 @@ public static class NotificationRules
     private const int MaxActions = 2;
     private const int MaxActionIdLength = 31;
     private const int MaxActionTextBytes = 47;
+    private const int MaxActionReasonBytes = 95;
+    private const int RequestIdLength = 32;
 
     /// <summary>Null when <paramref name="notification"/> may be sent, otherwise which rule it breaks.</summary>
     public static string? Check(Notification notification)
     {
         var id = notification.Id;
-        if (id.Length is 0 or > MaxIdLength || !id.All(character => character is >= ' ' and <= '~'))
+        if (!IsNotificationId(id))
         {
             return $"The ID must be 1 to {MaxIdLength} printable ASCII characters.";
         }
@@ -63,20 +65,21 @@ public static class NotificationRules
             return $"A notification can offer at most {MaxActions} actions.";
         }
 
-        if (notification.Actions.Count == 2 && notification.Actions[0].ActionId == notification.Actions[1].ActionId)
-        {
-            return "Action IDs must be unique within the notification.";
-        }
-
+        var actionIds = notification.Actions.Count > 1 ? new HashSet<string>(StringComparer.Ordinal) : null;
         foreach (var action in notification.Actions)
         {
-            if (action.ActionId.Length is 0 or > MaxActionIdLength
-                || !action.ActionId.All(character => character is >= '!' and <= '~'))
+            if (!IsActionId(action.ActionId))
             {
                 return $"An action ID must be 1 to {MaxActionIdLength} visible ASCII characters.";
             }
 
-            if (!IsActionText(action.Label) || !IsActionText(action.RunningText) || !IsActionText(action.SuccessText))
+            if (actionIds?.Add(action.ActionId) == false)
+            {
+                return "Action IDs must be unique within the notification.";
+            }
+
+            if (!IsActionText(action.Label, MaxActionTextBytes) || !IsActionText(action.RunningText, MaxActionTextBytes)
+                || !IsActionText(action.SuccessText, MaxActionTextBytes))
             {
                 return $"An action label, running text and success text must each be 1 to {MaxActionTextBytes} bytes of UTF-8 without control characters.";
             }
@@ -85,8 +88,34 @@ public static class NotificationRules
         return notification.OccurredAt > 0 ? null : "The time it occurred must be after 1970.";
     }
 
-    private static bool IsActionText(string value)
-        => Bytes(value) is > 0 and <= MaxActionTextBytes && !value.Any(character => character is < ' ' or '\u007f');
+    /// <summary>Null when the result meets the wire contract, otherwise which rule it breaks.</summary>
+    internal static string? Check(NotificationActionResult result)
+    {
+        if (!IsNotificationId(result.NotificationId) || !IsActionId(result.ActionId)
+            || result.RequestId.Length != RequestIdLength
+            || !result.RequestId.All(character => character is (>= '0' and <= '9') or (>= 'a' and <= 'f')))
+        {
+            return "The action result must carry a valid notification ID, action ID and request ID.";
+        }
+
+        return result.Outcome switch
+        {
+            NotificationActionOutcome.Succeeded => result.Reason.Length == 0 ? null : "A successful action cannot carry a reason.",
+            NotificationActionOutcome.FailedRetryable or NotificationActionOutcome.FailedFinal =>
+                IsActionText(result.Reason, MaxActionReasonBytes) ? null
+                    : $"A failed action needs a reason of 1 to {MaxActionReasonBytes} bytes of UTF-8 without ASCII control characters.",
+            _ => "An action result must have a recognized outcome.",
+        };
+    }
+
+    private static bool IsNotificationId(string value)
+        => value.Length is > 0 and <= MaxIdLength && value.All(character => character is >= ' ' and <= '~');
+
+    private static bool IsActionId(string value)
+        => value.Length is > 0 and <= MaxActionIdLength && value.All(character => character is >= '!' and <= '~');
+
+    private static bool IsActionText(string value, int maxBytes)
+        => value.Length > 0 && Bytes(value) <= maxBytes && !value.Any(character => character is < ' ' or '\u007f');
 
     private static int Bytes(string value) => Encoding.UTF8.GetByteCount(value);
 

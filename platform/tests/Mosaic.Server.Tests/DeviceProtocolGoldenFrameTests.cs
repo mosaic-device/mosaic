@@ -67,9 +67,11 @@ public sealed class DeviceProtocolGoldenFrameTests
                 Encoding.UTF8.GetByteCount(((BackendToDeviceEnvelope)message).Notification.Title)
                     > UsableStringLength(Notification.Descriptor.FindFieldByName("title")),
             ["b2d notification_actions_too_many"] = message =>
-                NotificationRules.Check(((BackendToDeviceEnvelope)message).Notification) is not null,
+                ((BackendToDeviceEnvelope)message).Notification.Actions.Count
+                    > Notification.Descriptor.FindFieldByName("actions").GetOptions().GetExtension(NanopbExtensions.Nanopb).MaxCount,
             ["b2d notification_action_label_long"] = message =>
-                NotificationRules.Check(((BackendToDeviceEnvelope)message).Notification) is not null,
+                Encoding.UTF8.GetByteCount(((BackendToDeviceEnvelope)message).Notification.Actions[0].Label)
+                    > UsableStringLength(NotificationAction.Descriptor.FindFieldByName("label")),
             ["d2s action_request_id_long"] = message =>
                 ((DeviceToBackendEnvelope)message).NotificationActionRequest.RequestId.Length
                     > UsableStringLength(NotificationActionRequest.Descriptor.FindFieldByName("request_id")),
@@ -156,6 +158,19 @@ public sealed class DeviceProtocolGoldenFrameTests
             }
         }
         Assert.Null(NotificationRules.Check(notification));
+    }
+
+    [Theory]
+    [InlineData("action_succeeded", true)]
+    [InlineData("action_failed_retryable", true)]
+    [InlineData("action_failed_final", true)]
+    [InlineData("action_outcome_unspecified", false)]
+    [InlineData("action_outcome_unknown", false)]
+    [InlineData("action_reason_long", false)]
+    public void OnlyContractCompliantActionResultsMayBeSent(string name, bool valid)
+    {
+        var result = ((BackendToDeviceEnvelope)Parse(Frames.Value[$"b2d {name}"])).NotificationActionResult;
+        Assert.Equal(valid, NotificationRules.Check(result) is null);
     }
 
     [Theory]

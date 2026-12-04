@@ -157,6 +157,10 @@ namespace {
                     return Action::none;
                 if (event.reply.frame == Frame::notification) {
                     receive(event.reply.notification);
+#ifdef MOSAIC_CONNECTION_STACK_TRACE
+                    ESP_LOGI(kTag, "Connection task stack watermark after notification: %u bytes",
+                        static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+#endif
                     return Action::none;
                 }
                 remember(event.reply, now);
