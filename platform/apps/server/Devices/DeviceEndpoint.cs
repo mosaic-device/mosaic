@@ -533,11 +533,6 @@ public sealed partial class DeviceConnectionHandler(
 
     private static async Task SendAsync(Link link, BackendToDeviceEnvelope envelope)
     {
-        if (envelope.NotificationActionResult is { } result && NotificationRules.Check(result) is { } problem)
-        {
-            throw new InvalidOperationException(problem);
-        }
-
         var bytes = envelope.ToByteArray();
         if (bytes.Length > DeviceEndpoint.MaxServerFrameBytes)
         {
