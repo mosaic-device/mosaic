@@ -31,3 +31,5 @@ The result reason is user-facing copy from the integration. Use bounded messages
 ## ESP32-P4 stack verification
 
 Build a separate diagnostic image with `python scripts/firmware.py -B build/186-stack -D MOSAIC_CONNECTION_STACK_TRACE=ON build`. On the board, pair over TLS and send the `notification_full_actions` frame from the golden fixtures on the paired test session. Confirm that the incoming view opens, then select View to render the detail. After a reconnect, repeat with a different 63-byte notification ID so the device renders it again. Record the lowest logged watermark for each of the WebSocket, connection, and UI tasks, including the UI readings from both views. The option is off in ordinary builds. CI's firmware build and the host stack estimate do not measure those runtime watermarks.
+
+Label the UI readings as the #186 baseline for the incoming and detail views. [#194](https://github.com/mosaic-device/mosaic/issues/194) adds the action buttons and running and result states. Repeat the UI-task measurement in #194 while rendering the buttons and exercising those states on the board.
