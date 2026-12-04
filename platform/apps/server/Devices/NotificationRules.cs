@@ -19,6 +19,10 @@ public static class NotificationRules
     public const int MaxTitleBytes = 127;
     public const int MaxTextBytes = 1023;
 
+    private const int MaxActions = 2;
+    private const int MaxActionIdLength = 31;
+    private const int MaxActionTextBytes = 47;
+
     /// <summary>Null when <paramref name="notification"/> may be sent, otherwise which rule it breaks.</summary>
     public static string? Check(Notification notification)
     {
@@ -54,8 +58,35 @@ public static class NotificationRules
             return $"The text must be at most {MaxTextBytes} bytes of UTF-8.";
         }
 
+        if (notification.Actions.Count > MaxActions)
+        {
+            return $"A notification can offer at most {MaxActions} actions.";
+        }
+
+        if (notification.Actions.Count == 2 && notification.Actions[0].ActionId == notification.Actions[1].ActionId)
+        {
+            return "Action IDs must be unique within the notification.";
+        }
+
+        foreach (var action in notification.Actions)
+        {
+            if (action.ActionId.Length is 0 or > MaxActionIdLength
+                || !action.ActionId.All(character => character is >= '!' and <= '~'))
+            {
+                return $"An action ID must be 1 to {MaxActionIdLength} visible ASCII characters.";
+            }
+
+            if (!IsActionText(action.Label) || !IsActionText(action.RunningText) || !IsActionText(action.SuccessText))
+            {
+                return $"An action label, running text and success text must each be 1 to {MaxActionTextBytes} bytes of UTF-8 without control characters.";
+            }
+        }
+
         return notification.OccurredAt > 0 ? null : "The time it occurred must be after 1970.";
     }
+
+    private static bool IsActionText(string value)
+        => Bytes(value) is > 0 and <= MaxActionTextBytes && !value.Any(character => character is < ' ' or '\u007f');
 
     private static int Bytes(string value) => Encoding.UTF8.GetByteCount(value);
 

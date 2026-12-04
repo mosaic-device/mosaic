@@ -10,6 +10,14 @@ namespace mosaic::features::notifications {
 // HIGH breaks through focus mode once it exists; anything else counts as NORMAL.
 enum class Priority : uint8_t { normal, high };
 
+struct Action {
+    std::array<char, 32> id { };
+    std::array<char, 48> label { };
+    std::array<char, 48> running_text { };
+    std::array<char, 48> success_text { };
+    bool requires_confirmation = false;
+};
+
 // One notification from the server, with the Notification Delivery Protocol's limits. The
 // strings are UTF-8 and end within their arrays.
 struct Notification {
@@ -21,6 +29,8 @@ struct Notification {
     std::array<char, 1024> text { };
     // When it happened, in Unix seconds.
     int64_t occurred_at = 0;
+    std::array<Action, 2> actions { };
+    size_t action_count = 0;
 
     std::string_view id_view() const {
         return view(id);

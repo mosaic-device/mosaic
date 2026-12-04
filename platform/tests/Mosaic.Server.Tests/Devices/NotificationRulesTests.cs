@@ -57,6 +57,33 @@ public sealed class NotificationRulesTests
         Assert.True(NotificationRules.Check(notification) is not null, reason);
     }
 
+    [Fact]
+    public void ActionIdsAreUniqueAndDisplayTextFitsInUtf8()
+    {
+        var notification = Valid();
+        var action = new NotificationAction
+        {
+            ActionId = "approve",
+            Label = "Approve",
+            RunningText = "Approving…",
+            SuccessText = new string('é', 23) + "!",
+            RequiresConfirmation = true,
+        };
+        notification.Actions.Add(action);
+        Assert.Null(NotificationRules.Check(notification));
+
+        notification.Actions.Add(action.Clone());
+        Assert.NotNull(NotificationRules.Check(notification));
+        notification.Actions.RemoveAt(1);
+        action.SuccessText += "!";
+        Assert.NotNull(NotificationRules.Check(notification));
+        action.SuccessText = "Approved ✓";
+        action.RunningText = "";
+        Assert.NotNull(NotificationRules.Check(notification));
+        action.RunningText = "Approving\0";
+        Assert.NotNull(NotificationRules.Check(notification));
+    }
+
     private static Notification Valid() => new()
     {
         Id = "n-0001",

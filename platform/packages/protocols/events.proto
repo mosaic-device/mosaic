@@ -12,6 +12,7 @@ message DeviceToBackendEnvelope {
     // Never renumber: a future server needs it to tell an old device to update.
     DeviceConnect connect = 1;
     NotificationReceipt notification_receipt = 2;
+    NotificationActionRequest notification_action_request = 3;
   }
 }
 
@@ -22,6 +23,7 @@ message BackendToDeviceEnvelope {
     // Never renumber: a future server needs it to tell an old device to update.
     ConnectionRejected rejected = 3;
     Notification notification = 4;
+    NotificationActionResult notification_action_result = 5;
   }
 }
 
@@ -76,6 +78,41 @@ message Notification {
   string text = 5 [(nanopb).max_size = 1024];
   // When the event happened, in Unix seconds, not when it was sent.
   int64 occurred_at = 6;
+  repeated NotificationAction actions = 7 [(nanopb).max_count = 2];
+}
+
+// Display strings are supplied by the integration. The device treats the ID
+// as opaque and uses it only with this notification.
+message NotificationAction {
+  string action_id = 1 [(nanopb).max_size = 32];
+  string label = 2 [(nanopb).max_size = 48];
+  bool requires_confirmation = 3;
+  string running_text = 4 [(nanopb).max_size = 48];
+  string success_text = 5 [(nanopb).max_size = 48];
+}
+
+// Sent only after paired. A replay keeps all three IDs unchanged.
+message NotificationActionRequest {
+  string notification_id = 1 [(nanopb).max_size = 64];
+  string action_id = 2 [(nanopb).max_size = 32];
+  // A device-generated identifier encoded as 32 lowercase hexadecimal digits.
+  string request_id = 3 [(nanopb).max_size = 33];
+}
+
+enum NotificationActionOutcome {
+  NOTIFICATION_ACTION_OUTCOME_UNSPECIFIED = 0;
+  NOTIFICATION_ACTION_OUTCOME_SUCCEEDED = 1;
+  NOTIFICATION_ACTION_OUTCOME_FAILED_RETRYABLE = 2;
+  NOTIFICATION_ACTION_OUTCOME_FAILED_FINAL = 3;
+}
+
+// Echoes the request IDs. Failure reasons are plain display text.
+message NotificationActionResult {
+  string notification_id = 1 [(nanopb).max_size = 64];
+  string action_id = 2 [(nanopb).max_size = 32];
+  string request_id = 3 [(nanopb).max_size = 33];
+  NotificationActionOutcome outcome = 4;
+  string reason = 5 [(nanopb).max_size = 96];
 }
 
 enum NotificationReceiptStatus {

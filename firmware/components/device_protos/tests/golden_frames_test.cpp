@@ -101,7 +101,28 @@ bool test_notification(const ServerFrame& frame, mosaic_device_v1_NotificationPr
     const auto& notification = frame.payload.notification;
     return same(notification.id, "n-0001") && notification.priority == priority && same(notification.source, "Mosaic")
         && same(notification.title, "Test notification") && same(notification.text, "")
-        && notification.occurred_at == k_test_occurred_at;
+        && notification.occurred_at == k_test_occurred_at && notification.actions_count == 0;
+}
+
+bool full_notification(const ServerFrame& frame) {
+    if (frame.which_payload != mosaic_device_v1_BackendToDeviceEnvelope_notification_tag)
+        return false;
+    const auto& notification = frame.payload.notification;
+    return notification.id == repeat("I", 63)
+        && notification.priority == mosaic_device_v1_NotificationPriority_NOTIFICATION_PRIORITY_HIGH
+        && notification.source == repeat("S", 31) && notification.title == repeat("\xC3\xA9", 63) + "!"
+        && notification.text == repeat("T", 1023) && notification.occurred_at == k_test_occurred_at;
+}
+
+constexpr const char* k_request_id = "0123456789abcdef0123456789abcdef";
+
+bool action_result(const ServerFrame& frame, int outcome, const char* reason = "") {
+    if (frame.which_payload != mosaic_device_v1_BackendToDeviceEnvelope_notification_action_result_tag)
+        return false;
+    const auto& result = frame.payload.notification_action_result;
+    return same(result.notification_id, "n-0001") && same(result.action_id, "approve")
+        && same(result.request_id, k_request_id) && static_cast<int>(result.outcome) == outcome
+        && same(result.reason, reason);
 }
 
 bool receipt(const DeviceFrame& frame, int status) {
@@ -131,6 +152,20 @@ const std::map<std::string, bool (*)(const DeviceFrame&)> valid_device_frames = 
         } },
     // A status this build doesn't know is kept, so it re-encodes unchanged.
     { "d2s receipt_unknown_status", [](const DeviceFrame& frame) { return receipt(frame, 7); } },
+    { "d2s action_request",
+        [](const DeviceFrame& frame) {
+            const auto& request = frame.payload.notification_action_request;
+            return frame.which_payload == mosaic_device_v1_DeviceToBackendEnvelope_notification_action_request_tag
+                && same(request.notification_id, "n-0001") && same(request.action_id, "approve")
+                && same(request.request_id, k_request_id);
+        } },
+    { "d2s action_request_full",
+        [](const DeviceFrame& frame) {
+            const auto& request = frame.payload.notification_action_request;
+            return frame.which_payload == mosaic_device_v1_DeviceToBackendEnvelope_notification_action_request_tag
+                && request.notification_id == repeat("N", 63) && request.action_id == repeat("A", 31)
+                && same(request.request_id, k_request_id);
+        } },
 };
 
 const std::map<std::string, bool (*)(const ServerFrame&)> valid_server_frames = {
@@ -166,23 +201,65 @@ const std::map<std::string, bool (*)(const ServerFrame&)> valid_server_frames = 
         } },
     { "b2d notification_full",
         [](const ServerFrame& frame) {
-            // Every string at its limit; the title is 63 two-byte characters and "!".
-            const auto& notification = frame.payload.notification;
-            return frame.which_payload == mosaic_device_v1_BackendToDeviceEnvelope_notification_tag
-                && notification.id == repeat("I", 63)
-                && notification.priority == mosaic_device_v1_NotificationPriority_NOTIFICATION_PRIORITY_HIGH
-                && notification.source == repeat("S", 31) && notification.title == repeat("\xC3\xA9", 63) + "!"
-                && notification.text == repeat("T", 1023) && notification.occurred_at == k_test_occurred_at;
+            return full_notification(frame) && frame.payload.notification.actions_count == 0;
         } },
+    { "b2d notification_approve",
+        [](const ServerFrame& frame) {
+            if (frame.which_payload != mosaic_device_v1_BackendToDeviceEnvelope_notification_tag)
+                return false;
+            const auto& notification = frame.payload.notification;
+            const auto& action = notification.actions[0];
+            return same(notification.id, "n-0001") && same(notification.source, "GitHub")
+                && same(notification.title, "Review requested: Sample") && same(notification.text, "")
+                && notification.priority == mosaic_device_v1_NotificationPriority_NOTIFICATION_PRIORITY_NORMAL
+                && notification.occurred_at == k_test_occurred_at && notification.actions_count == 1
+                && same(action.action_id, "approve") && same(action.label, "Approve") && action.requires_confirmation
+                && same(action.running_text, "Approving\xE2\x80\xA6")
+                && same(action.success_text, "Approved \xE2\x9C\x93");
+        } },
+    { "b2d notification_full_actions",
+        [](const ServerFrame& frame) {
+            if (!full_notification(frame) || frame.payload.notification.actions_count != 2)
+                return false;
+            const auto& actions = frame.payload.notification.actions;
+            for (size_t i = 0; i < 2; ++i) {
+                const auto& action = actions[i];
+                if (action.action_id != std::string(31, i == 0 ? 'A' : 'B') || action.label != repeat("L", 47)
+                    || !action.requires_confirmation || action.running_text != repeat("\xC3\xA9", 23) + "!"
+                    || action.success_text != repeat("S", 47))
+                    return false;
+            }
+            return true;
+        } },
+    { "b2d action_succeeded",
+        [](const ServerFrame& frame) {
+            return action_result(
+                frame, mosaic_device_v1_NotificationActionOutcome_NOTIFICATION_ACTION_OUTCOME_SUCCEEDED);
+        } },
+    { "b2d action_failed_retryable",
+        [](const ServerFrame& frame) {
+            return action_result(frame,
+                mosaic_device_v1_NotificationActionOutcome_NOTIFICATION_ACTION_OUTCOME_FAILED_RETRYABLE,
+                "Couldn't reach GitHub");
+        } },
+    { "b2d action_failed_final",
+        [](const ServerFrame& frame) {
+            return action_result(frame,
+                mosaic_device_v1_NotificationActionOutcome_NOTIFICATION_ACTION_OUTCOME_FAILED_FINAL, "PR closed");
+        } },
+    // These outcomes are wire-decodable but cannot authorize success or a fresh attempt.
+    { "b2d action_outcome_unspecified", [](const ServerFrame& frame) { return action_result(frame, 0); } },
+    { "b2d action_outcome_unknown", [](const ServerFrame& frame) { return action_result(frame, 7); } },
 };
 
 // An envelope with an unknown payload decodes with no payload selected.
 const std::set<std::string> ignored_frames = { "d2s unknown_payload", "b2d unknown_payload" };
 
 const std::set<std::string> bad_length_frames = { "d2s connect_secret_long", "d2s connect_secret_short",
-    "b2d pairing_pending_code_long", "b2d notification_title_long" };
-const std::set<std::string> truncated_frames
-    = { "d2s connect_truncated", "b2d pairing_pending_truncated", "b2d notification_truncated" };
+    "b2d pairing_pending_code_long", "b2d notification_title_long", "b2d notification_actions_too_many",
+    "b2d notification_action_label_long", "d2s action_request_id_long", "b2d action_reason_long" };
+const std::set<std::string> truncated_frames = { "d2s connect_truncated", "b2d pairing_pending_truncated",
+    "b2d notification_truncated", "b2d action_result_truncated" };
 
 std::map<std::string, Frame> load(const char* path) {
     std::map<std::string, Frame> frames;
