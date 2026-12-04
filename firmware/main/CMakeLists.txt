@@ -20,7 +20,7 @@ endif()
 
 option(MOSAIC_ENCODER_TRACE "Log every rotary encoder step and button press" OFF)
 option(MOSAIC_BRIGHTNESS_TRACE "Log ambient light readings and brightness changes" OFF)
-option(MOSAIC_CONNECTION_STACK_TRACE "Log stack watermarks while receiving device frames" OFF)
+option(MOSAIC_CONNECTION_STACK_TRACE "Log stack watermarks while receiving and displaying notifications" OFF)
 
 include("${CMAKE_CURRENT_LIST_DIR}/ui/generated/assets/sources.cmake")
 
