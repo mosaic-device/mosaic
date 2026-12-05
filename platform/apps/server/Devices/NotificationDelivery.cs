@@ -26,16 +26,22 @@ public enum NotificationOutcome
 public sealed class Delivery
 {
     private readonly TaskCompletionSource<NotificationOutcome> _outcome = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TimeProvider _time;
     private readonly long _started;
-    private int _taken;
+    private readonly long? _expiresAt;
+    private const int Waiting = 0;
+    private const int Taken = 1;
+    private const int Canceled = 2;
+    private int _sendState;
 
-    internal Delivery(long deviceId, Notification notification, TimeProvider time)
+    internal Delivery(long deviceId, Notification notification, TimeProvider time, long? expiresAt = null)
     {
         DeviceId = deviceId;
         Notification = notification;
         _time = time;
         _started = time.GetTimestamp();
+        _expiresAt = expiresAt;
     }
 
     public long DeviceId { get; }
@@ -49,9 +55,12 @@ public sealed class Delivery
     internal TimeSpan TimeLeft => NotificationDelivery.ReceiptTimeout - _time.GetElapsedTime(_started);
 
     internal Task<NotificationOutcome> Outcome => _outcome.Task;
+    internal Task Released => _released.Task;
+
+    internal void MarkReleased() => _released.TrySetResult();
 
     /// <summary>Whether the connection's loop has taken it for sending.</summary>
-    internal bool IsTaken => Volatile.Read(ref _taken) != 0;
+    internal bool IsTaken => Volatile.Read(ref _sendState) == Taken;
 
     internal bool TryComplete(NotificationOutcome outcome) => _outcome.TrySetResult(outcome);
 
@@ -59,7 +68,26 @@ public sealed class Delivery
     /// True for the first caller only. A connection can hold more than one send signal when an
     /// earlier attempt timed out before its signal was handled; only one of them may send this.
     /// </summary>
-    internal bool TryTakeForSending() => Interlocked.Exchange(ref _taken, 1) == 0;
+    internal bool TryTakeForSending()
+    {
+        // Producer expiry is a wall-clock cutoff for first transmission, separate from the
+        // monotonic receipt deadline. Once taken, an attempt can still accept its receipt.
+        if (_expiresAt is { } expiresAt && _time.GetUtcNow().ToUnixTimeMilliseconds() >= expiresAt)
+        {
+            CancelBeforeSending();
+            return false;
+        }
+
+        return Interlocked.CompareExchange(ref _sendState, Taken, Waiting) == Waiting;
+    }
+
+    internal void CancelBeforeSending()
+    {
+        if (Interlocked.CompareExchange(ref _sendState, Canceled, Waiting) == Waiting)
+        {
+            TryComplete(NotificationOutcome.NoAnswer);
+        }
+    }
 }
 
 public enum DeliveryStartKind
@@ -79,7 +107,11 @@ public enum DeliveryStartKind
 /// started, and completes once the device is free for the next notification.
 /// <see cref="RetryAfterSeconds"/> is the whole seconds left on the waiting one when busy.
 /// </summary>
-public sealed record DeliveryStart(DeliveryStartKind Kind, Task<NotificationOutcome>? Outcome = null, int RetryAfterSeconds = 0);
+public sealed record DeliveryStart(DeliveryStartKind Kind, Task<NotificationOutcome>? Outcome = null, int RetryAfterSeconds = 0)
+{
+    internal Task? WaitForAvailable { get; init; }
+    internal Delivery? Attempt { get; init; }
+}
 
 /// <summary>
 /// Sends notifications to devices and learns whether they arrived (Notification Delivery Protocol).
@@ -106,6 +138,13 @@ public sealed partial class NotificationDelivery(DeviceConnections connections, 
     /// </summary>
     /// <exception cref="ArgumentException">The notification breaks a field rule (<see cref="NotificationRules"/>).</exception>
     public DeliveryStart Start(long deviceId, byte[] secretHash, Notification notification)
+        => Start(deviceId, notification, secretHash, null, null);
+
+    // The queue pins its attempt to the paired session that triggered the drain.
+    internal DeliveryStart Start(long deviceId, DeviceConnection session, PendingNotification pending)
+        => Start(deviceId, pending.Notification, null, session, pending.ExpiresAt);
+
+    private DeliveryStart Start(long deviceId, Notification notification, byte[]? secretHash, DeviceConnection? connection, long? expiresAt)
     {
         // Checked, sent and matched as it is now: a caller changing its object later can't
         // slip past the rules or break the receipt match.
@@ -116,17 +155,22 @@ public sealed partial class NotificationDelivery(DeviceConnections connections, 
         }
 
         Delivery delivery;
-        DeviceConnection? connection;
         lock (_lock)
         {
             if (_inFlight.TryGetValue(deviceId, out var waiting))
             {
                 var left = (int)Math.Ceiling(waiting.TimeLeft.TotalSeconds);
-                return new DeliveryStart(DeliveryStartKind.Busy, RetryAfterSeconds: Math.Clamp(left, 1, (int)ReceiptTimeout.TotalSeconds));
+                return new DeliveryStart(DeliveryStartKind.Busy, RetryAfterSeconds: Math.Clamp(left, 1, (int)ReceiptTimeout.TotalSeconds))
+                {
+                    WaitForAvailable = waiting.Released,
+                };
             }
 
-            delivery = new Delivery(deviceId, notification, time);
-            connection = connections.Find(secretHash);
+            delivery = new Delivery(deviceId, notification, time, expiresAt);
+            if (secretHash is not null)
+            {
+                connection = connections.Find(secretHash);
+            }
             if (connection is null || !connection.TryDeliver(delivery))
             {
                 return new DeliveryStart(DeliveryStartKind.Offline);
@@ -135,7 +179,7 @@ public sealed partial class NotificationDelivery(DeviceConnections connections, 
             _inFlight.Add(deviceId, delivery);
         }
 
-        return new DeliveryStart(DeliveryStartKind.Started, SettleAsync(delivery, connection));
+        return new DeliveryStart(DeliveryStartKind.Started, SettleAsync(delivery, connection)) { Attempt = delivery };
     }
 
     /// <summary>
@@ -161,6 +205,7 @@ public sealed partial class NotificationDelivery(DeviceConnections connections, 
                 _inFlight.Remove(delivery.DeviceId);
             }
         }
+        delivery.MarkReleased();
 
         var outcome = await delivery.Outcome;
         if (outcome == NotificationOutcome.Rejected)

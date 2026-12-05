@@ -123,6 +123,7 @@ public sealed partial class DeviceConnectionHandler(
     DevicePairing pairing,
     PairingCodes codes,
     DeviceConnections connections,
+    NotificationQueue notifications,
     TimeProvider time,
     IHostApplicationLifetime lifetime,
     IOptions<HostOptions> host,
@@ -339,7 +340,7 @@ public sealed partial class DeviceConnectionHandler(
             if (credential.State == CredentialState.Paired)
             {
                 LogPaired(credential.DeviceId!.Value);
-                await SendPairedAsync(link, connection);
+                await SendPairedAsync(link, connection, credential.DeviceId!.Value);
                 slot?.Dispose();
             }
             else
@@ -363,6 +364,10 @@ public sealed partial class DeviceConnectionHandler(
         finally
         {
             connections.Unregister(connection);
+            if (connection.PairedDeviceId is { } deviceId)
+            {
+                notifications.Disconnected(deviceId, connection);
+            }
         }
     }
 
@@ -423,7 +428,7 @@ public sealed partial class DeviceConnectionHandler(
                 {
                     case DeviceSignal.Paired when code is not null:
                         code = null;
-                        await SendPairedAsync(link, connection);
+                        await SendPairedAsync(link, connection, connection.ClaimedDeviceId);
                         break;
                     case DeviceSignal.Deliver when connection.TakeToSend() is { } delivery:
                         await SendAsync(link, new BackendToDeviceEnvelope { Notification = delivery.Notification });
@@ -446,7 +451,7 @@ public sealed partial class DeviceConnectionHandler(
             {
                 case CredentialState.Paired:
                     code = null;
-                    await SendPairedAsync(link, connection);
+                    await SendPairedAsync(link, connection, admission.Credential.DeviceId!.Value);
                     break;
                 case CredentialState.Revoked:
                     await RejectAsync(link, ConnectionRejectReason.CredentialRevoked);
@@ -504,10 +509,12 @@ public sealed partial class DeviceConnectionHandler(
     }
 
     /// <summary>Sends <c>paired</c>; from then on the connection may be sent notifications.</summary>
-    private static async Task SendPairedAsync(Link link, DeviceConnection connection)
+    private async Task SendPairedAsync(Link link, DeviceConnection connection, long deviceId)
     {
         await SendAsync(link, new BackendToDeviceEnvelope { Paired = new DevicePaired() });
         connection.MarkReady();
+        connection.PairedDeviceId = deviceId;
+        notifications.Paired(deviceId, connection);
     }
 
     private TimeSpan Until(PendingCode code)

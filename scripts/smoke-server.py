@@ -226,6 +226,22 @@ def check_test_notification(cookie, secret):
         expect(result.get("response"), (200, {"outcome": "delivered"}), "POST /api/devices/1/test-notification")
 
 
+def check_queued_notification(database, secret, notification_id, payload):
+    """Checks the published server drains the saved row after pairing and persists the receipt."""
+    with open_device() as connection:
+        send_frame(connection, device_frame(secret))
+        expect(read_frame(connection), field(2, b""), "paired device handshake before queued delivery")
+        expect(read_frame(connection), field(4, payload), "queued notification after restart")
+        send_frame(connection, field(2, field(1, notification_id) + b"\x10\x01"))
+        deadline = time.monotonic() + 5
+        pending_sql = "SELECT COUNT(*) FROM pending_notifications WHERE payload IS NOT NULL"
+        pending = query(database, pending_sql)
+        while pending != [(0,)] and time.monotonic() < deadline:
+            time.sleep(0.02)
+            pending = query(database, pending_sql)
+        expect(pending, [(0,)], "confirmed queued notification removed")
+
+
 def check_device(database, secret, paired, revoked=False):
     """Connects as the device and checks its reply. Returns the code an unpaired device is shown."""
     reply = device_handshake(device_frame(secret))
@@ -312,18 +328,26 @@ with tempfile.TemporaryDirectory() as directory:
         check_device(database, device_secret, paired=True)
     expect(
         query(database, "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name"),
-        [("admin",), ("devices",), ("schema_migrations",), ("sessions",), ("settings",)],
+        [("admin",), ("devices",), ("pending_notifications",), ("schema_migrations",), ("sessions",), ("settings",), ("sqlite_sequence",)],
         "tables after first start",
     )
-    expect(query(database, "SELECT version FROM schema_migrations"), [(1,), (2,), (3,)], "migrations after first start")
+    expect(query(database, "SELECT version FROM schema_migrations"), [(1,), (2,), (3,), (4,)], "migrations after first start")
     # Setup and login each issued a session; logout deleted the login one.
     expect(query(database, "SELECT COUNT(*) FROM sessions"), [(1,)], "sessions after logout")
     stored_hash = query(database, "SELECT password_hash FROM admin")[0][0]
     expect(stored_hash.startswith("pbkdf2-sha256$"), True, "password stored as a PBKDF2 hash")
 
+    queued_id = b"smoke-queued"
+    # Normal priority and the reference notification's occurred_at varint.
+    queued_payload = field(1, queued_id) + b"\x10\x01" + field(3, b"Smoke") + field(4, b"Queued") + b"\x30\xA8\x96\xB3\xD7\x06"
     with contextlib.closing(sqlite3.connect(database)) as connection, connection:
         connection.execute(
             "INSERT INTO settings (key, value, updated_at) VALUES ('smoke', 'kept', '2026-01-01T00:00:00Z')"
+        )
+        # Seed the durable row while the host is down. Producer enqueue is covered by the .NET tests.
+        connection.execute(
+            "INSERT INTO pending_notifications (device_id, notification_id, integration_key, expires_at, payload) VALUES (1, ?, 'smoke', ?, ?)",
+            (queued_id.decode(), int((time.time() + 3600) * 1000), queued_payload),
         )
 
     with running_server(database):
@@ -331,7 +355,7 @@ with tempfile.TemporaryDirectory() as directory:
         check_auth(setup_required=False, password=password)
         # Nothing has connected since the restart.
         expect(send_test_notification(admin), (200, {"outcome": "offline"}), "test notification to an offline device")
-        check_device(database, device_secret, paired=True)
+        check_queued_notification(database, device_secret, queued_id, queued_payload)
         check_test_notification(admin, device_secret)
         # Codes live only in memory, so the old one is forgotten, but the pairing is kept.
         status, body = claim(code, admin)
@@ -340,7 +364,7 @@ with tempfile.TemporaryDirectory() as directory:
         status, body = send_test_notification(admin)
         expect((status, body["code"]), (404, "device_not_found"), "test notification to a removed device")
         check_device(database, device_secret, paired=False, revoked=True)
-    expect(query(database, "SELECT version FROM schema_migrations"), [(1,), (2,), (3,)], "migrations after restart")
+    expect(query(database, "SELECT version FROM schema_migrations"), [(1,), (2,), (3,), (4,)], "migrations after restart")
     expect(query(database, "SELECT username, password_hash FROM admin"), [("Smoke-Admin", stored_hash)], "admin after restart")
     expect(query(database, "SELECT value FROM settings WHERE key = 'smoke'"), [("kept",)], "settings after restart")
 

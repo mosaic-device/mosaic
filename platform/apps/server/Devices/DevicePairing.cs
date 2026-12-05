@@ -93,6 +93,6 @@ public sealed class DevicePairing(DeviceStore devices, PairingCodes codes, Devic
         }
 
         // A retry signals too. A device already told it is paired ignores the signal.
-        return new ClaimResult(ClaimOutcome.Paired, device, connections.NotifyPaired(secretHash));
+        return new ClaimResult(ClaimOutcome.Paired, device, connections.NotifyPaired(secretHash, device.Id));
     }
 }

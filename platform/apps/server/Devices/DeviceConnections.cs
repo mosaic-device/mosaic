@@ -32,10 +32,25 @@ public sealed class DeviceConnection
     private bool _ready;
     private bool _closed;
     private Delivery? _awaiting;
+    private long _claimedDeviceId;
 
     internal DeviceConnection(string key) => Key = key;
 
     internal string Key { get; }
+    // Set and read by this connection's endpoint only.
+    internal long? PairedDeviceId { get; set; }
+    internal long ClaimedDeviceId => Volatile.Read(ref _claimedDeviceId);
+
+    internal bool IsReady
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _ready && !_closed;
+            }
+        }
+    }
 
     /// <summary>The notification sent, or about to be, whose receipt this connection is waiting for.</summary>
     internal Delivery? Awaiting
@@ -53,6 +68,12 @@ public sealed class DeviceConnection
         _signals.Reader.ReadAsync(cancellationToken);
 
     internal void Signal(DeviceSignal signal) => _signals.Writer.TryWrite(signal);
+
+    internal void SignalPaired(long deviceId)
+    {
+        Volatile.Write(ref _claimedDeviceId, deviceId);
+        Signal(DeviceSignal.Paired);
+    }
 
     /// <summary>
     /// For a <see cref="DeviceSignal.Deliver"/> signal: the waiting notification to send, or null
@@ -200,7 +221,16 @@ public sealed class DeviceConnections
     }
 
     /// <summary>Tells a connected device with this credential that it is now paired.</summary>
-    public bool NotifyPaired(byte[] secretHash) => Signal(secretHash, DeviceSignal.Paired);
+    public bool NotifyPaired(byte[] secretHash, long deviceId)
+    {
+        if (Find(secretHash) is not { } connection)
+        {
+            return false;
+        }
+
+        connection.SignalPaired(deviceId);
+        return true;
+    }
 
     /// <summary>
     /// Tells a connected device with this credential that it was removed. The connection takes no
@@ -256,18 +286,6 @@ public sealed class DeviceConnections
         }
 
         connection.Close();
-    }
-
-    private bool Signal(byte[] secretHash, DeviceSignal signal)
-    {
-        DeviceConnection? connection;
-        lock (_lock)
-        {
-            _connections.TryGetValue(Key(secretHash), out connection);
-        }
-
-        connection?.Signal(signal);
-        return connection is not null;
     }
 
     private static string Key(byte[] secretHash) => Convert.ToHexString(secretHash);

@@ -324,6 +324,26 @@ on a connection that is replaced, removed or ends gets `no_answer` and is never 
 new connection. One already taken for sending when the removal arrives still goes out,
 ahead of `CREDENTIAL_REVOKED`; none starts after it.
 
+## Queued integration notifications
+
+Integration producers submit a batch to `NotificationQueue` with stable notification IDs, an
+integration key and an expiry. SQLite commits the batch before delivery starts. The queue has
+256 pending slots per device. A full queue refuses the batch so its producer can keep its event
+checkpoint and retry. GitHub uses the activity's time plus three hours as its expiry.
+
+After `paired`, the queue tries the oldest row first. It discards confirmed or rejected payloads
+and retains their IDs until expiry, so a producer retry with the same ID and expiry does not
+deliver them again. Unanswered rows replay on the next paired connection with their original
+IDs. A missed receipt does not close the connection or stop later queued rows from going
+through. Producers stop their enqueue work before purging on disconnect. Purge drops pending
+payloads and cancels attempts the connection has yet to take for transmission. See the
+[Notification Delivery Protocol](https://github.com/mosaic-device/mosaic/wiki/Notification-Delivery-Protocol#4-offline-timeouts-and-lost-connections).
+
+The sender checks producer expiry when the connection takes the frame, and the server removes
+expired rows on startup and once a minute while running. During graceful shutdown, the queue
+stops starting attempts and commits receipts from active attempts within the host's shutdown
+budget.
+
 ## Build and run the Linux Native AOT container
 
 Prerequisite: Docker Desktop running Linux containers, or Docker Engine on Linux.
