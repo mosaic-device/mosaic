@@ -14,7 +14,7 @@ public sealed class NotificationQueueTests : IDisposable
     public void Dispose() => _factory.Dispose();
 
     [Fact]
-    public async Task AnOfflineNotificationSurvivesRestartAndACommittedReceiptPreventsReplay()
+    public async Task AnOfflineNotificationSurvivesRestartAndAConfirmedIdSurvivesAProducerRetry()
     {
         var device = TestDevice.Create();
         long id;
@@ -36,9 +36,9 @@ public sealed class NotificationQueueTests : IDisposable
             expected.Title = "Change made after enqueue";
         }
 
-        await using var restarted = new DeviceApiFactory(directory: _factory.Directory);
-        await using (var socket = await ConnectPairedAsync(restarted, device))
+        await using (var restarted = new DeviceApiFactory(directory: _factory.Directory))
         {
+            await using var socket = await ConnectPairedAsync(restarted, device);
             var received = await ReceiveAsync(socket, "review");
             Assert.Equal("Notification review", received.Title);
             Assert.Equal(expected.OccurredAt, received.OccurredAt);
@@ -47,11 +47,14 @@ public sealed class NotificationQueueTests : IDisposable
             await WaitUntilAsync(() => Pending(restarted, id) == 0);
         }
 
-        Assert.Equal(NotificationEnqueueResult.Accepted, Enqueue(restarted, id, Notice(restarted, "next")));
-        await using var reconnected = await ConnectPairedAsync(restarted, device);
+        await using var reopened = new DeviceApiFactory(directory: _factory.Directory);
+        Assert.Equal(NotificationEnqueueResult.Accepted, Enqueue(reopened, id, expected));
+        Assert.Equal(0, Pending(reopened, id));
+        Assert.Equal(NotificationEnqueueResult.Accepted, Enqueue(reopened, id, Notice(reopened, "next")));
+        await using var reconnected = await ConnectPairedAsync(reopened, device);
         await ReceiveAsync(reconnected, "next");
         await ReceiptAsync(reconnected, "next");
-        await WaitUntilAsync(() => Pending(restarted, id) == 0);
+        await WaitUntilAsync(() => Pending(reopened, id) == 0);
     }
 
     [Fact]
@@ -181,6 +184,47 @@ public sealed class NotificationQueueTests : IDisposable
         await WaitUntilAsync(() => Pending(_factory, id) == 0);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PurgeCancelsAHandedOffAttemptOnlyUntilTheConnectionTakesIt(bool taken)
+    {
+        var device = TestDevice.Create();
+        var id = _factory.Pair(device);
+        var queue = Queue(_factory);
+        var session = _factory.Connections.Register(device.SecretHash);
+        session.MarkReady();
+        queue.Paired(id, session);
+
+        try
+        {
+            var notice = Notice(_factory, "purged");
+            Assert.Equal(NotificationEnqueueResult.Accepted, Enqueue(_factory, id, notice));
+            var token = TestContext.Current.CancellationToken;
+            Assert.Equal(DeviceSignal.Deliver, await session.NextSignalAsync(token).AsTask().WaitAsync(TimeSpan.FromSeconds(5), token));
+            if (taken)
+            {
+                Assert.Equal("purged", session.TakeToSend()?.Notification.Id);
+            }
+
+            Assert.Equal(1, queue.Purge("github"));
+            Assert.Null(session.TakeToSend());
+            if (taken)
+            {
+                Assert.Equal("purged", session.Awaiting?.Notification.Id);
+                session.Resolve(new NotificationReceipt { NotificationId = "purged", Status = NotificationReceiptStatus.Stored });
+            }
+            await WaitUntilAsync(() => session.Awaiting is null);
+            Assert.Equal(NotificationEnqueueResult.Accepted, Enqueue(_factory, id, notice));
+            Assert.Equal(0, Pending(_factory, id));
+        }
+        finally
+        {
+            _factory.Connections.Unregister(session);
+            queue.Disconnected(id, session);
+        }
+    }
+
     private static NotificationQueue Queue(DeviceApiFactory factory) =>
         factory.Services.GetRequiredService<NotificationQueue>();
 
@@ -201,7 +245,7 @@ public sealed class NotificationQueueTests : IDisposable
     {
         using var connection = factory.Services.GetRequiredService<MosaicDatabase>().OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM pending_notifications WHERE device_id = $device";
+        command.CommandText = "SELECT COUNT(*) FROM pending_notifications WHERE device_id = $device AND payload IS NOT NULL";
         command.Parameters.AddWithValue("$device", deviceId);
         return (long)command.ExecuteScalar()!;
     }

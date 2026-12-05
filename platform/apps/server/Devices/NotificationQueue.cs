@@ -13,6 +13,7 @@ public sealed partial class NotificationQueue(
     private readonly Lock _workersLock = new();
     private readonly Lock _dispatchLock = new();
     private readonly Dictionary<long, Worker> _workers = [];
+    private readonly Dictionary<long, (string IntegrationKey, Delivery Delivery)> _attempts = [];
 
     Task IHostedService.StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -30,7 +31,8 @@ public sealed partial class NotificationQueue(
 
     /// <summary>
     /// Accepts a batch atomically. Producers must keep their event checkpoint unchanged on a
-    /// capacity failure. The same event must keep its IDs when the producer retries the batch.
+    /// capacity failure. A producer retry keeps the same IDs and expiry. Retired IDs are
+    /// recognized until that expiry.
     /// </summary>
     public NotificationEnqueueResult Enqueue(
         string integrationKey, DateTimeOffset expiresAt, IReadOnlyList<NotificationTarget> targets)
@@ -50,15 +52,23 @@ public sealed partial class NotificationQueue(
     }
 
     /// <summary>
-    /// Drops a producer's undelivered rows. Stop its enqueue work before calling. A frame
-    /// already handed to the sender can still finish its attempt.
+    /// Drops a producer's undelivered payloads. Stop its enqueue work before calling. Only a frame
+    /// already taken for transmission by the connection can still finish its attempt.
     /// </summary>
     public int Purge(string integrationKey)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(integrationKey);
         lock (_dispatchLock)
         {
-            return _pending.Purge(integrationKey);
+            var purged = _pending.Purge(integrationKey);
+            foreach (var attempt in _attempts.Values)
+            {
+                if (string.Equals(attempt.IntegrationKey, integrationKey, StringComparison.Ordinal))
+                {
+                    attempt.Delivery.CancelBeforeSending();
+                }
+            }
+            return purged;
         }
     }
 
@@ -109,7 +119,7 @@ public sealed partial class NotificationQueue(
                     // session to see the same row. Retry SQLite errors without another wire send.
                     if (retire is { } sequence)
                     {
-                        _pending.Remove(sequence);
+                        _pending.Retire(sequence);
                         retire = null;
                     }
 
@@ -136,6 +146,10 @@ public sealed partial class NotificationQueue(
                     {
                         pending = _pending.Next(deviceId, cursor);
                         attempt = pending is null ? null : sender.Start(deviceId, session, pending.Notification);
+                        if (attempt?.Attempt is { } delivery)
+                        {
+                            _attempts.Add(deviceId, (pending!.IntegrationKey, delivery));
+                        }
                     }
 
                     if (attempt is null || attempt.Kind == DeliveryStartKind.Offline)
@@ -149,7 +163,18 @@ public sealed partial class NotificationQueue(
                         continue;
                     }
 
-                    var outcome = await attempt.Outcome!.WaitAsync(stopping);
+                    NotificationOutcome outcome;
+                    try
+                    {
+                        outcome = await attempt.Outcome!.WaitAsync(stopping);
+                    }
+                    finally
+                    {
+                        lock (_dispatchLock)
+                        {
+                            _attempts.Remove(deviceId);
+                        }
+                    }
                     // A late receipt has no attempt number. Never start this ID again on the
                     // same socket after NoAnswer, but allow later rows through.
                     cursor = pending!.Sequence;

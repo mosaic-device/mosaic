@@ -50,12 +50,14 @@ public sealed class MosaicDatabase
                 notification_id TEXT NOT NULL,
                 integration_key TEXT NOT NULL,
                 expires_at INTEGER NOT NULL,
-                payload BLOB NOT NULL,
+                payload BLOB,
                 UNIQUE (device_id, notification_id)
             ) STRICT;
 
-            CREATE INDEX pending_notifications_device_order ON pending_notifications (device_id, sequence);
-            CREATE INDEX pending_notifications_integration ON pending_notifications (integration_key);
+            CREATE INDEX pending_notifications_device_order ON pending_notifications (device_id, sequence)
+                WHERE payload IS NOT NULL;
+            CREATE INDEX pending_notifications_integration ON pending_notifications (integration_key)
+                WHERE payload IS NOT NULL;
             CREATE INDEX pending_notifications_expiry ON pending_notifications (expires_at);
 
             CREATE TRIGGER drop_revoked_device_notifications

@@ -331,10 +331,12 @@ integration key and an expiry. SQLite commits the batch before delivery starts. 
 256 pending slots per device. A full queue refuses the batch so its producer can keep its event
 checkpoint and retry. GitHub uses the activity's time plus three hours as its expiry.
 
-After `paired`, the queue tries the oldest row first. It retires confirmed or rejected rows and
-replays unanswered rows on the next paired connection with their original IDs. A missed receipt
-does not close the connection or stop later queued rows from going through. Producers stop their
-enqueue work before purging their pending rows on disconnect. See the
+After `paired`, the queue tries the oldest row first. It discards confirmed or rejected payloads
+and retains their IDs until expiry, so a producer retry with the same ID and expiry does not
+deliver them again. Unanswered rows replay on the next paired connection with their original
+IDs. A missed receipt does not close the connection or stop later queued rows from going
+through. Producers stop their enqueue work before purging on disconnect. Purge drops pending
+payloads and cancels attempts the connection has yet to take for transmission. See the
 [Notification Delivery Protocol](https://github.com/mosaic-device/mosaic/wiki/Notification-Delivery-Protocol#4-offline-timeouts-and-lost-connections).
 
 ## Build and run the Linux Native AOT container

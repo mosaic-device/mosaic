@@ -234,10 +234,11 @@ def check_queued_notification(database, secret, notification_id, payload):
         expect(read_frame(connection), field(4, payload), "queued notification after restart")
         send_frame(connection, field(2, field(1, notification_id) + b"\x10\x01"))
         deadline = time.monotonic() + 5
-        pending = query(database, "SELECT COUNT(*) FROM pending_notifications")
+        pending_sql = "SELECT COUNT(*) FROM pending_notifications WHERE payload IS NOT NULL"
+        pending = query(database, pending_sql)
         while pending != [(0,)] and time.monotonic() < deadline:
             time.sleep(0.02)
-            pending = query(database, "SELECT COUNT(*) FROM pending_notifications")
+            pending = query(database, pending_sql)
         expect(pending, [(0,)], "confirmed queued notification removed")
 
 

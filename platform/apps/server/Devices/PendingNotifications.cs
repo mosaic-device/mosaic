@@ -15,7 +15,7 @@ public enum NotificationEnqueueResult
     QueueFull,
 }
 
-internal sealed record PendingNotification(long Sequence, Notification Notification);
+internal sealed record PendingNotification(long Sequence, string IntegrationKey, Notification Notification);
 
 /// <summary>Durable producer queue, independent of the live socket and provider.</summary>
 internal sealed class PendingNotifications(MosaicDatabase database, TimeProvider time)
@@ -53,7 +53,7 @@ internal sealed class PendingNotifications(MosaicDatabase database, TimeProvider
             SELECT
                 EXISTS(SELECT 1 FROM devices WHERE id = $device AND revoked_at IS NULL),
                 EXISTS(SELECT 1 FROM pending_notifications WHERE device_id = $device AND notification_id = $id),
-                (SELECT COUNT(*) FROM pending_notifications WHERE device_id = $device)
+                (SELECT COUNT(*) FROM pending_notifications WHERE device_id = $device AND payload IS NOT NULL)
             """, transaction);
         var admitDevice = admit.Parameters.Add("$device", SqliteType.Integer);
         var admitId = admit.Parameters.Add("$id", SqliteType.Text);
@@ -103,8 +103,9 @@ internal sealed class PendingNotifications(MosaicDatabase database, TimeProvider
     {
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand("""
-            SELECT sequence, payload FROM pending_notifications
+            SELECT sequence, integration_key, payload FROM pending_notifications
             WHERE device_id = $device AND sequence > $after AND expires_at > $now
+              AND payload IS NOT NULL
               AND EXISTS (SELECT 1 FROM devices WHERE id = $device AND revoked_at IS NULL)
             ORDER BY sequence LIMIT 1
             """);
@@ -113,14 +114,16 @@ internal sealed class PendingNotifications(MosaicDatabase database, TimeProvider
         command.Parameters.AddWithValue("$now", time.GetUtcNow().ToUnixTimeMilliseconds());
         using var reader = command.ExecuteReader();
         return reader.Read()
-            ? new PendingNotification(reader.GetInt64(0), Notification.Parser.ParseFrom((byte[])reader[1]))
+            ? new PendingNotification(reader.GetInt64(0), reader.GetString(1), Notification.Parser.ParseFrom((byte[])reader[2]))
             : null;
     }
 
-    internal void Remove(long sequence)
+    // Retain only the ID and queue metadata through the original expiry, so a producer
+    // replay after a receipt or purge cannot reinsert this notification.
+    internal void Retire(long sequence)
     {
         using var connection = database.OpenConnection();
-        using var command = connection.CreateCommand("DELETE FROM pending_notifications WHERE sequence = $sequence");
+        using var command = connection.CreateCommand("UPDATE pending_notifications SET payload = NULL WHERE sequence = $sequence");
         command.Parameters.AddWithValue("$sequence", sequence);
         command.ExecuteNonQuery();
     }
@@ -128,7 +131,9 @@ internal sealed class PendingNotifications(MosaicDatabase database, TimeProvider
     internal int Purge(string integrationKey)
     {
         using var connection = database.OpenConnection();
-        using var command = connection.CreateCommand("DELETE FROM pending_notifications WHERE integration_key = $integration");
+        using var command = connection.CreateCommand("""
+            UPDATE pending_notifications SET payload = NULL WHERE integration_key = $integration AND payload IS NOT NULL
+            """);
         command.Parameters.AddWithValue("$integration", integrationKey);
         return command.ExecuteNonQuery();
     }

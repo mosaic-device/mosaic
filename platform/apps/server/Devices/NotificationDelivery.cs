@@ -29,7 +29,10 @@ public sealed class Delivery
     private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TimeProvider _time;
     private readonly long _started;
-    private int _taken;
+    private const int Waiting = 0;
+    private const int Taken = 1;
+    private const int Canceled = 2;
+    private int _sendState;
 
     internal Delivery(long deviceId, Notification notification, TimeProvider time)
     {
@@ -55,7 +58,7 @@ public sealed class Delivery
     internal void MarkReleased() => _released.TrySetResult();
 
     /// <summary>Whether the connection's loop has taken it for sending.</summary>
-    internal bool IsTaken => Volatile.Read(ref _taken) != 0;
+    internal bool IsTaken => Volatile.Read(ref _sendState) == Taken;
 
     internal bool TryComplete(NotificationOutcome outcome) => _outcome.TrySetResult(outcome);
 
@@ -63,7 +66,15 @@ public sealed class Delivery
     /// True for the first caller only. A connection can hold more than one send signal when an
     /// earlier attempt timed out before its signal was handled; only one of them may send this.
     /// </summary>
-    internal bool TryTakeForSending() => Interlocked.Exchange(ref _taken, 1) == 0;
+    internal bool TryTakeForSending() => Interlocked.CompareExchange(ref _sendState, Taken, Waiting) == Waiting;
+
+    internal void CancelBeforeSending()
+    {
+        if (Interlocked.CompareExchange(ref _sendState, Canceled, Waiting) == Waiting)
+        {
+            TryComplete(NotificationOutcome.NoAnswer);
+        }
+    }
 }
 
 public enum DeliveryStartKind
@@ -86,6 +97,7 @@ public enum DeliveryStartKind
 public sealed record DeliveryStart(DeliveryStartKind Kind, Task<NotificationOutcome>? Outcome = null, int RetryAfterSeconds = 0)
 {
     internal Task? WaitForAvailable { get; init; }
+    internal Delivery? Attempt { get; init; }
 }
 
 /// <summary>
@@ -154,7 +166,7 @@ public sealed partial class NotificationDelivery(DeviceConnections connections, 
             _inFlight.Add(deviceId, delivery);
         }
 
-        return new DeliveryStart(DeliveryStartKind.Started, SettleAsync(delivery, connection));
+        return new DeliveryStart(DeliveryStartKind.Started, SettleAsync(delivery, connection)) { Attempt = delivery };
     }
 
     /// <summary>
