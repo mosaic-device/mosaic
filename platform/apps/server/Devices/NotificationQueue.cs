@@ -9,24 +9,61 @@ public sealed partial class NotificationQueue(
     MosaicDatabase database, NotificationDelivery sender, TimeProvider time,
     IHostApplicationLifetime lifetime, ILogger<NotificationQueue> logger) : IHostedService
 {
+    internal static readonly TimeSpan ExpirySweepInterval = TimeSpan.FromMinutes(1);
+
     private readonly PendingNotifications _pending = new(database, time);
+    private readonly CancellationTokenSource _shutdownDeadline = new();
     private readonly Lock _workersLock = new();
     private readonly Lock _dispatchLock = new();
     private readonly Dictionary<long, Worker> _workers = [];
     private readonly Dictionary<long, (string IntegrationKey, Delivery Delivery)> _attempts = [];
+    private Task _expirySweep = Task.CompletedTask;
 
-    Task IHostedService.StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    Task IHostedService.StartAsync(CancellationToken cancellationToken)
+    {
+        var timer = new PeriodicTimer(ExpirySweepInterval, time);
+        _expirySweep = Task.Run(() => SweepExpiredAsync(timer));
+        return Task.CompletedTask;
+    }
 
     async Task IHostedService.StopAsync(CancellationToken cancellationToken)
     {
+        using var deadline = cancellationToken.Register(() => _shutdownDeadline.Cancel());
         Task[] active;
         lock (_workersLock)
         {
-            active = _workers.Values.Select(worker => worker.Completion).ToArray();
+            active = [.. _workers.Values.Select(worker => worker.Completion), _expirySweep];
         }
-        // ApplicationStopping has already released workers waiting for a wake or receipt.
-        // Wait for any SQLite operation in progress to close its connection before shutdown.
+        // ApplicationStopping stops idle workers and new dispatch. Started attempts can
+        // still commit receipts until the host's shutdown budget runs out.
         await Task.WhenAll(active).WaitAsync(cancellationToken);
+    }
+
+    private async Task SweepExpiredAsync(PeriodicTimer timer)
+    {
+        var stopping = lifetime.ApplicationStopping;
+        using (timer)
+        {
+            try
+            {
+                do
+                {
+                    stopping.ThrowIfCancellationRequested();
+                    try
+                    {
+                        _pending.PruneExpired();
+                    }
+                    catch (SqliteException ex)
+                    {
+                        LogExpiryError(ex);
+                    }
+                }
+                while (await timer.WaitForNextTickAsync(stopping));
+            }
+            catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+            {
+            }
+        }
     }
 
     /// <summary>
@@ -106,6 +143,7 @@ public sealed partial class NotificationQueue(
     private async Task RunAsync(long deviceId, Worker worker)
     {
         var stopping = lifetime.ApplicationStopping;
+        var shutdownDeadline = _shutdownDeadline.Token;
         DeviceConnection? last = null;
         long cursor = 0;
         long? retire = null;
@@ -145,7 +183,8 @@ public sealed partial class NotificationQueue(
                     lock (_dispatchLock)
                     {
                         pending = _pending.Next(deviceId, cursor);
-                        attempt = pending is null ? null : sender.Start(deviceId, session, pending.Notification);
+                        stopping.ThrowIfCancellationRequested();
+                        attempt = pending is null ? null : sender.Start(deviceId, session, pending);
                         if (attempt?.Attempt is { } delivery)
                         {
                             _attempts.Add(deviceId, (pending!.IntegrationKey, delivery));
@@ -166,7 +205,7 @@ public sealed partial class NotificationQueue(
                     NotificationOutcome outcome;
                     try
                     {
-                        outcome = await attempt.Outcome!.WaitAsync(stopping);
+                        outcome = await attempt.Outcome!.WaitAsync(shutdownDeadline);
                     }
                     finally
                     {
@@ -186,11 +225,11 @@ public sealed partial class NotificationQueue(
                 catch (SqliteException ex)
                 {
                     LogStorageError(deviceId, ex);
-                    await Task.Delay(TimeSpan.FromSeconds(1), time, stopping);
+                    await Task.Delay(TimeSpan.FromSeconds(1), time, retire is null ? stopping : shutdownDeadline);
                 }
             }
         }
-        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested || shutdownDeadline.IsCancellationRequested)
         {
         }
         finally
@@ -215,4 +254,7 @@ public sealed partial class NotificationQueue(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Cannot drain pending notifications for device {DeviceId}; retrying storage")]
     private partial void LogStorageError(long deviceId, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Cannot prune expired notifications; retrying at the next sweep")]
+    private partial void LogExpiryError(Exception exception);
 }

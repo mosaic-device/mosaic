@@ -29,17 +29,19 @@ public sealed class Delivery
     private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TimeProvider _time;
     private readonly long _started;
+    private readonly long? _expiresAt;
     private const int Waiting = 0;
     private const int Taken = 1;
     private const int Canceled = 2;
     private int _sendState;
 
-    internal Delivery(long deviceId, Notification notification, TimeProvider time)
+    internal Delivery(long deviceId, Notification notification, TimeProvider time, long? expiresAt = null)
     {
         DeviceId = deviceId;
         Notification = notification;
         _time = time;
         _started = time.GetTimestamp();
+        _expiresAt = expiresAt;
     }
 
     public long DeviceId { get; }
@@ -66,7 +68,18 @@ public sealed class Delivery
     /// True for the first caller only. A connection can hold more than one send signal when an
     /// earlier attempt timed out before its signal was handled; only one of them may send this.
     /// </summary>
-    internal bool TryTakeForSending() => Interlocked.CompareExchange(ref _sendState, Taken, Waiting) == Waiting;
+    internal bool TryTakeForSending()
+    {
+        // Producer expiry is a wall-clock cutoff for first transmission, separate from the
+        // monotonic receipt deadline. Once taken, an attempt can still accept its receipt.
+        if (_expiresAt is { } expiresAt && _time.GetUtcNow().ToUnixTimeMilliseconds() >= expiresAt)
+        {
+            CancelBeforeSending();
+            return false;
+        }
+
+        return Interlocked.CompareExchange(ref _sendState, Taken, Waiting) == Waiting;
+    }
 
     internal void CancelBeforeSending()
     {
@@ -125,13 +138,13 @@ public sealed partial class NotificationDelivery(DeviceConnections connections, 
     /// </summary>
     /// <exception cref="ArgumentException">The notification breaks a field rule (<see cref="NotificationRules"/>).</exception>
     public DeliveryStart Start(long deviceId, byte[] secretHash, Notification notification)
-        => Start(deviceId, notification, secretHash, null);
+        => Start(deviceId, notification, secretHash, null, null);
 
     // The queue pins its attempt to the paired session that triggered the drain.
-    internal DeliveryStart Start(long deviceId, DeviceConnection session, Notification notification)
-        => Start(deviceId, notification, null, session);
+    internal DeliveryStart Start(long deviceId, DeviceConnection session, PendingNotification pending)
+        => Start(deviceId, pending.Notification, null, session, pending.ExpiresAt);
 
-    private DeliveryStart Start(long deviceId, Notification notification, byte[]? secretHash, DeviceConnection? connection)
+    private DeliveryStart Start(long deviceId, Notification notification, byte[]? secretHash, DeviceConnection? connection, long? expiresAt)
     {
         // Checked, sent and matched as it is now: a caller changing its object later can't
         // slip past the rules or break the receipt match.
@@ -153,7 +166,7 @@ public sealed partial class NotificationDelivery(DeviceConnections connections, 
                 };
             }
 
-            delivery = new Delivery(deviceId, notification, time);
+            delivery = new Delivery(deviceId, notification, time, expiresAt);
             if (secretHash is not null)
             {
                 connection = connections.Find(secretHash);

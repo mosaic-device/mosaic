@@ -339,6 +339,11 @@ through. Producers stop their enqueue work before purging on disconnect. Purge d
 payloads and cancels attempts the connection has yet to take for transmission. See the
 [Notification Delivery Protocol](https://github.com/mosaic-device/mosaic/wiki/Notification-Delivery-Protocol#4-offline-timeouts-and-lost-connections).
 
+The sender checks producer expiry when the connection takes the frame, and the server removes
+expired rows on startup and once a minute while running. During graceful shutdown, the queue
+stops starting attempts and commits receipts from active attempts within the host's shutdown
+budget.
+
 ## Build and run the Linux Native AOT container
 
 Prerequisite: Docker Desktop running Linux containers, or Docker Engine on Linux.

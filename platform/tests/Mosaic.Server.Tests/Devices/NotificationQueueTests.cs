@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Mosaic.Device.V1;
 using Mosaic.Server.Data;
 using Mosaic.Server.Devices;
@@ -217,6 +218,86 @@ public sealed class NotificationQueueTests : IDisposable
             await WaitUntilAsync(() => session.Awaiting is null);
             Assert.Equal(NotificationEnqueueResult.Accepted, Enqueue(_factory, id, notice));
             Assert.Equal(0, Pending(_factory, id));
+        }
+        finally
+        {
+            _factory.Connections.Unregister(session);
+            queue.Disconnected(id, session);
+        }
+    }
+
+    [Fact]
+    public async Task GracefulShutdownWaitsForAStartedAttemptAndCommitsItsReceipt()
+    {
+        var device = TestDevice.Create();
+        var id = _factory.Pair(device);
+        var queue = Queue(_factory);
+        var session = _factory.Connections.Register(device.SecretHash);
+        session.MarkReady();
+        queue.Paired(id, session);
+
+        try
+        {
+            Assert.Equal(NotificationEnqueueResult.Accepted, Enqueue(_factory, id, Notice(_factory, "in-flight")));
+            var token = TestContext.Current.CancellationToken;
+            Assert.Equal(DeviceSignal.Deliver, await session.NextSignalAsync(token).AsTask().WaitAsync(TimeSpan.FromSeconds(5), token));
+            Assert.Equal("in-flight", session.TakeToSend()?.Notification.Id);
+
+            _factory.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
+            budget.CancelAfter(TimeSpan.FromSeconds(5));
+            var stopped = ((IHostedService)queue).StopAsync(budget.Token);
+            var receiptDelay = Task.Delay(TimeSpan.FromMilliseconds(100), token);
+            Assert.Same(receiptDelay, await Task.WhenAny(stopped, receiptDelay));
+            session.Resolve(new NotificationReceipt { NotificationId = "in-flight", Status = NotificationReceiptStatus.Stored });
+            await stopped;
+            Assert.Equal(0, Pending(_factory, id));
+        }
+        finally
+        {
+            _factory.Connections.Unregister(session);
+            queue.Disconnected(id, session);
+        }
+    }
+
+    [Fact]
+    public async Task ExpiredRowsAreRemovedEvenIfTheDeviceAndProducerRemainIdle()
+    {
+        var id = _factory.Pair(TestDevice.Create());
+        var queue = Queue(_factory);
+        var expires = _factory.Time.GetUtcNow().AddSeconds(1);
+        Assert.Equal(NotificationEnqueueResult.Accepted, queue.Enqueue("github", expires, [new(id, Notice(_factory, "expires"))]));
+        Assert.Equal(1, Pending(_factory, id));
+
+        _factory.Time.Advance(NotificationQueue.ExpirySweepInterval);
+        await WaitUntilAsync(() => Pending(_factory, id) == 0);
+    }
+
+    [Fact]
+    public async Task ConnectionSkipsAHandedOffFrameThatExpiresBeforeTransmission()
+    {
+        var device = TestDevice.Create();
+        var id = _factory.Pair(device);
+        var queue = Queue(_factory);
+        var session = _factory.Connections.Register(device.SecretHash);
+        session.MarkReady();
+        queue.Paired(id, session);
+
+        try
+        {
+            var expires = _factory.Time.GetUtcNow().AddSeconds(1);
+            Assert.Equal(NotificationEnqueueResult.Accepted, queue.Enqueue("github", expires, [new(id, Notice(_factory, "expires"))]));
+            var token = TestContext.Current.CancellationToken;
+            Assert.Equal(DeviceSignal.Deliver, await session.NextSignalAsync(token).AsTask().WaitAsync(TimeSpan.FromSeconds(5), token));
+            Assert.True(session.Awaiting?.TimeLeft > TimeSpan.Zero);
+            _factory.Time.Advance(TimeSpan.FromSeconds(1));
+            Assert.Null(session.TakeToSend());
+
+            Assert.Equal(NotificationEnqueueResult.Accepted, Enqueue(_factory, id, Notice(_factory, "fresh")));
+            Assert.Equal(DeviceSignal.Deliver, await session.NextSignalAsync(token).AsTask().WaitAsync(TimeSpan.FromSeconds(5), token));
+            Assert.Equal("fresh", session.TakeToSend()?.Notification.Id);
+            session.Resolve(new NotificationReceipt { NotificationId = "fresh", Status = NotificationReceiptStatus.Stored });
+            await WaitUntilAsync(() => Pending(_factory, id) == 0);
         }
         finally
         {

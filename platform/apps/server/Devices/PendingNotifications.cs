@@ -15,7 +15,7 @@ public enum NotificationEnqueueResult
     QueueFull,
 }
 
-internal sealed record PendingNotification(long Sequence, string IntegrationKey, Notification Notification);
+internal sealed record PendingNotification(long Sequence, string IntegrationKey, long ExpiresAt, Notification Notification);
 
 /// <summary>Durable producer queue, independent of the live socket and provider.</summary>
 internal sealed class PendingNotifications(MosaicDatabase database, TimeProvider time)
@@ -45,9 +45,7 @@ internal sealed class PendingNotifications(MosaicDatabase database, TimeProvider
             return (NotificationEnqueueResult.Expired, Array.Empty<long>());
         }
 
-        using var prune = connection.CreateCommand("DELETE FROM pending_notifications WHERE expires_at <= $now", transaction);
-        prune.Parameters.AddWithValue("$now", now);
-        prune.ExecuteNonQuery();
+        PruneExpired(connection, now, transaction);
 
         using var admit = connection.CreateCommand("""
             SELECT
@@ -103,7 +101,7 @@ internal sealed class PendingNotifications(MosaicDatabase database, TimeProvider
     {
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand("""
-            SELECT sequence, integration_key, payload FROM pending_notifications
+            SELECT sequence, integration_key, expires_at, payload FROM pending_notifications
             WHERE device_id = $device AND sequence > $after AND expires_at > $now
               AND payload IS NOT NULL
               AND EXISTS (SELECT 1 FROM devices WHERE id = $device AND revoked_at IS NULL)
@@ -114,7 +112,8 @@ internal sealed class PendingNotifications(MosaicDatabase database, TimeProvider
         command.Parameters.AddWithValue("$now", time.GetUtcNow().ToUnixTimeMilliseconds());
         using var reader = command.ExecuteReader();
         return reader.Read()
-            ? new PendingNotification(reader.GetInt64(0), reader.GetString(1), Notification.Parser.ParseFrom((byte[])reader[2]))
+            ? new PendingNotification(reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2),
+                Notification.Parser.ParseFrom((byte[])reader[3]))
             : null;
     }
 
@@ -136,5 +135,18 @@ internal sealed class PendingNotifications(MosaicDatabase database, TimeProvider
             """);
         command.Parameters.AddWithValue("$integration", integrationKey);
         return command.ExecuteNonQuery();
+    }
+
+    internal void PruneExpired()
+    {
+        using var connection = database.OpenConnection();
+        PruneExpired(connection, time.GetUtcNow().ToUnixTimeMilliseconds());
+    }
+
+    private static void PruneExpired(SqliteConnection connection, long now, SqliteTransaction? transaction = null)
+    {
+        using var command = connection.CreateCommand("DELETE FROM pending_notifications WHERE expires_at <= $now", transaction);
+        command.Parameters.AddWithValue("$now", now);
+        command.ExecuteNonQuery();
     }
 }
