@@ -86,6 +86,16 @@ python -m pip install idf-component-manager==2.5.2
 
 On Windows, run `export.ps1` or `export.bat` to activate it. Firmware builds also need Node on `PATH` to generate design tokens; pnpm is not needed.
 
+### Find your board's chip revision
+
+Firmware is built separately for ESP32-P4 revisions below v3.0 and for v3.0 and above. With ESP-IDF active and the board connected by USB, run:
+
+```sh
+python -m esptool --chip esp32p4 flash_id
+```
+
+Look for `Chip is ESP32-P4 (revision v1.3)` or similar in the output. Below v3.0, build with `pnpm fw:build`; at v3.0 and above, with `pnpm fw:v3 build`. The [firmware guide](../firmware/README.md#build-and-flash) has the flash commands. The boot log also shows the revision as `chip revision: v1.3`.
+
 ## KiCad
 
 The [carrier PCB](../hardware/pcb/README.md) needs [KiCad](https://www.kicad.org/download/) 10. On macOS, `brew install --cask kicad` (it asks for your password). Open KiCad once after installing so it sets up its library tables; `pnpm pcb:check` finds `kicad-cli` in the app, on `PATH`, or from `KICAD_CLI`.

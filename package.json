@@ -27,6 +27,7 @@
     "fw:preview": "python3 firmware/preview/run.py",
     "fw:flash": "python3 scripts/firmware.py flash",
     "fw:monitor": "python3 scripts/firmware.py monitor",
+    "fw:v3": "python3 scripts/firmware.py -B build/chip-v3 -D SDKCONFIG=build/chip-v3/sdkconfig -D MOSAIC_CHIP_REVISION=v3",
     "pcb:check": "python3 scripts/pcb.py check",
     "pcb:export": "python3 scripts/pcb.py export",
     "companion:format": "cargo fmt --manifest-path platform/apps/companion/src-tauri/Cargo.toml",
