@@ -20,6 +20,7 @@ endif()
 
 option(MOSAIC_ENCODER_TRACE "Log every rotary encoder step and button press" OFF)
 option(MOSAIC_BRIGHTNESS_TRACE "Log ambient light readings and brightness changes" OFF)
+option(MOSAIC_CONNECTION_STACK_TRACE "Log stack watermarks while receiving and displaying notifications" OFF)
 
 include("${CMAKE_CURRENT_LIST_DIR}/ui/generated/assets/sources.cmake")
 
@@ -108,6 +109,10 @@ endif()
 
 if(MOSAIC_BRIGHTNESS_TRACE)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE MOSAIC_BRIGHTNESS_TRACE=1)
+endif()
+
+if(MOSAIC_CONNECTION_STACK_TRACE)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE MOSAIC_CONNECTION_STACK_TRACE=1)
 endif()
 
 # IDF supplies the cross-compiler; fail instead of silently building owned code as C++17.

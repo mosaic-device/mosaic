@@ -27,7 +27,18 @@ PB_BIND(mosaic_device_v1_ConnectionRejected, mosaic_device_v1_ConnectionRejected
 PB_BIND(mosaic_device_v1_Notification, mosaic_device_v1_Notification, 2)
 
 
+PB_BIND(mosaic_device_v1_NotificationAction, mosaic_device_v1_NotificationAction, AUTO)
+
+
+PB_BIND(mosaic_device_v1_NotificationActionRequest, mosaic_device_v1_NotificationActionRequest, AUTO)
+
+
+PB_BIND(mosaic_device_v1_NotificationActionResult, mosaic_device_v1_NotificationActionResult, AUTO)
+
+
 PB_BIND(mosaic_device_v1_NotificationReceipt, mosaic_device_v1_NotificationReceipt, AUTO)
+
+
 
 
 

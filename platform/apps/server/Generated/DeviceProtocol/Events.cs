@@ -25,56 +25,84 @@ namespace Mosaic.Device.V1 {
       byte[] descriptorData = global::System.Convert.FromBase64String(
           string.Concat(
             "CgxldmVudHMucHJvdG8SEG1vc2FpYy5kZXZpY2UudjEaDG5hbm9wYi5wcm90",
-            "byK9AQoXRGV2aWNlVG9CYWNrZW5kRW52ZWxvcGUSOwoHY29ubmVjdBgBIAEo",
+            "byKsAgoXRGV2aWNlVG9CYWNrZW5kRW52ZWxvcGUSOwoHY29ubmVjdBgBIAEo",
             "CzIfLm1vc2FpYy5kZXZpY2UudjEuRGV2aWNlQ29ubmVjdEgAUgdjb25uZWN0",
             "EloKFG5vdGlmaWNhdGlvbl9yZWNlaXB0GAIgASgLMiUubW9zYWljLmRldmlj",
             "ZS52MS5Ob3RpZmljYXRpb25SZWNlaXB0SABSE25vdGlmaWNhdGlvblJlY2Vp",
-            "cHRCCQoHcGF5bG9hZCK1AgoXQmFja2VuZFRvRGV2aWNlRW52ZWxvcGUSSwoP",
-            "cGFpcmluZ19wZW5kaW5nGAEgASgLMiAubW9zYWljLmRldmljZS52MS5QYWly",
-            "aW5nUGVuZGluZ0gAUg5wYWlyaW5nUGVuZGluZxI4CgZwYWlyZWQYAiABKAsy",
-            "Hi5tb3NhaWMuZGV2aWNlLnYxLkRldmljZVBhaXJlZEgAUgZwYWlyZWQSQgoI",
-            "cmVqZWN0ZWQYAyABKAsyJC5tb3NhaWMuZGV2aWNlLnYxLkNvbm5lY3Rpb25S",
-            "ZWplY3RlZEgAUghyZWplY3RlZBJECgxub3RpZmljYXRpb24YBCABKAsyHi5t",
-            "b3NhaWMuZGV2aWNlLnYxLk5vdGlmaWNhdGlvbkgAUgxub3RpZmljYXRpb25C",
-            "CQoHcGF5bG9hZCJkCg1EZXZpY2VDb25uZWN0EikKEHByb3RvY29sX3ZlcnNp",
-            "b24YASABKA1SD3Byb3RvY29sVmVyc2lvbhIoCgthdXRoX3NlY3JldBgCIAEo",
-            "DEIHkj8ECCB4AVIKYXV0aFNlY3JldCJZCg5QYWlyaW5nUGVuZGluZxIZCgRj",
-            "b2RlGAEgASgJQgWSPwIICVIEY29kZRIsChJleHBpcmVzX2luX3NlY29uZHMY",
-            "AiABKA1SEGV4cGlyZXNJblNlY29uZHMiDgoMRGV2aWNlUGFpcmVkIlYKEkNv",
-            "bm5lY3Rpb25SZWplY3RlZBJACgZyZWFzb24YASABKA4yKC5tb3NhaWMuZGV2",
-            "aWNlLnYxLkNvbm5lY3Rpb25SZWplY3RSZWFzb25SBnJlYXNvbiLjAQoMTm90",
-            "aWZpY2F0aW9uEhUKAmlkGAEgASgJQgWSPwIIQFICaWQSQgoIcHJpb3JpdHkY",
-            "AiABKA4yJi5tb3NhaWMuZGV2aWNlLnYxLk5vdGlmaWNhdGlvblByaW9yaXR5",
-            "Ughwcmlvcml0eRIdCgZzb3VyY2UYAyABKAlCBZI/AgggUgZzb3VyY2USHAoF",
-            "dGl0bGUYBCABKAlCBpI/AwiAAVIFdGl0bGUSGgoEdGV4dBgFIAEoCUIGkj8D",
-            "CIAIUgR0ZXh0Eh8KC29jY3VycmVkX2F0GAYgASgDUgpvY2N1cnJlZEF0IooB",
-            "ChNOb3RpZmljYXRpb25SZWNlaXB0Ei4KD25vdGlmaWNhdGlvbl9pZBgBIAEo",
-            "CUIFkj8CCEBSDm5vdGlmaWNhdGlvbklkEkMKBnN0YXR1cxgCIAEoDjIrLm1v",
-            "c2FpYy5kZXZpY2UudjEuTm90aWZpY2F0aW9uUmVjZWlwdFN0YXR1c1IGc3Rh",
-            "dHVzKv8BChZDb25uZWN0aW9uUmVqZWN0UmVhc29uEigKJENPTk5FQ1RJT05f",
-            "UkVKRUNUX1JFQVNPTl9VTlNQRUNJRklFRBAAEi4KKkNPTk5FQ1RJT05fUkVK",
-            "RUNUX1JFQVNPTl9NQUxGT1JNRURfUkVRVUVTVBABEjAKLENPTk5FQ1RJT05f",
-            "UkVKRUNUX1JFQVNPTl9VTlNVUFBPUlRFRF9WRVJTSU9OEAISLworQ09OTkVD",
-            "VElPTl9SRUpFQ1RfUkVBU09OX0NSRURFTlRJQUxfUkVWT0tFRBADEigKJENP",
-            "Tk5FQ1RJT05fUkVKRUNUX1JFQVNPTl9TRVJWRVJfQlVTWRAEKn8KFE5vdGlm",
-            "aWNhdGlvblByaW9yaXR5EiUKIU5PVElGSUNBVElPTl9QUklPUklUWV9VTlNQ",
-            "RUNJRklFRBAAEiAKHE5PVElGSUNBVElPTl9QUklPUklUWV9OT1JNQUwQARIe",
-            "ChpOT1RJRklDQVRJT05fUFJJT1JJVFlfSElHSBACKsQBChlOb3RpZmljYXRp",
-            "b25SZWNlaXB0U3RhdHVzEisKJ05PVElGSUNBVElPTl9SRUNFSVBUX1NUQVRV",
-            "U19VTlNQRUNJRklFRBAAEiYKIk5PVElGSUNBVElPTl9SRUNFSVBUX1NUQVRV",
-            "U19TVE9SRUQQARIpCiVOT1RJRklDQVRJT05fUkVDRUlQVF9TVEFUVVNfRFVQ",
-            "TElDQVRFEAISJwojTk9USUZJQ0FUSU9OX1JFQ0VJUFRfU1RBVFVTX0lOVkFM",
-            "SUQQA2IGcHJvdG8z"));
+            "cHQSbQobbm90aWZpY2F0aW9uX2FjdGlvbl9yZXF1ZXN0GAMgASgLMisubW9z",
+            "YWljLmRldmljZS52MS5Ob3RpZmljYXRpb25BY3Rpb25SZXF1ZXN0SABSGW5v",
+            "dGlmaWNhdGlvbkFjdGlvblJlcXVlc3RCCQoHcGF5bG9hZCKhAwoXQmFja2Vu",
+            "ZFRvRGV2aWNlRW52ZWxvcGUSSwoPcGFpcmluZ19wZW5kaW5nGAEgASgLMiAu",
+            "bW9zYWljLmRldmljZS52MS5QYWlyaW5nUGVuZGluZ0gAUg5wYWlyaW5nUGVu",
+            "ZGluZxI4CgZwYWlyZWQYAiABKAsyHi5tb3NhaWMuZGV2aWNlLnYxLkRldmlj",
+            "ZVBhaXJlZEgAUgZwYWlyZWQSQgoIcmVqZWN0ZWQYAyABKAsyJC5tb3NhaWMu",
+            "ZGV2aWNlLnYxLkNvbm5lY3Rpb25SZWplY3RlZEgAUghyZWplY3RlZBJECgxu",
+            "b3RpZmljYXRpb24YBCABKAsyHi5tb3NhaWMuZGV2aWNlLnYxLk5vdGlmaWNh",
+            "dGlvbkgAUgxub3RpZmljYXRpb24Sagoabm90aWZpY2F0aW9uX2FjdGlvbl9y",
+            "ZXN1bHQYBSABKAsyKi5tb3NhaWMuZGV2aWNlLnYxLk5vdGlmaWNhdGlvbkFj",
+            "dGlvblJlc3VsdEgAUhhub3RpZmljYXRpb25BY3Rpb25SZXN1bHRCCQoHcGF5",
+            "bG9hZCJkCg1EZXZpY2VDb25uZWN0EikKEHByb3RvY29sX3ZlcnNpb24YASAB",
+            "KA1SD3Byb3RvY29sVmVyc2lvbhIoCgthdXRoX3NlY3JldBgCIAEoDEIHkj8E",
+            "CCB4AVIKYXV0aFNlY3JldCJZCg5QYWlyaW5nUGVuZGluZxIZCgRjb2RlGAEg",
+            "ASgJQgWSPwIICVIEY29kZRIsChJleHBpcmVzX2luX3NlY29uZHMYAiABKA1S",
+            "EGV4cGlyZXNJblNlY29uZHMiDgoMRGV2aWNlUGFpcmVkIlYKEkNvbm5lY3Rp",
+            "b25SZWplY3RlZBJACgZyZWFzb24YASABKA4yKC5tb3NhaWMuZGV2aWNlLnYx",
+            "LkNvbm5lY3Rpb25SZWplY3RSZWFzb25SBnJlYXNvbiKqAgoMTm90aWZpY2F0",
+            "aW9uEhUKAmlkGAEgASgJQgWSPwIIQFICaWQSQgoIcHJpb3JpdHkYAiABKA4y",
+            "Ji5tb3NhaWMuZGV2aWNlLnYxLk5vdGlmaWNhdGlvblByaW9yaXR5Ughwcmlv",
+            "cml0eRIdCgZzb3VyY2UYAyABKAlCBZI/AgggUgZzb3VyY2USHAoFdGl0bGUY",
+            "BCABKAlCBpI/AwiAAVIFdGl0bGUSGgoEdGV4dBgFIAEoCUIGkj8DCIAIUgR0",
+            "ZXh0Eh8KC29jY3VycmVkX2F0GAYgASgDUgpvY2N1cnJlZEF0EkUKB2FjdGlv",
+            "bnMYByADKAsyJC5tb3NhaWMuZGV2aWNlLnYxLk5vdGlmaWNhdGlvbkFjdGlv",
+            "bkIFkj8CEAJSB2FjdGlvbnMi3gEKEk5vdGlmaWNhdGlvbkFjdGlvbhIiCglh",
+            "Y3Rpb25faWQYASABKAlCBZI/AgggUghhY3Rpb25JZBIbCgVsYWJlbBgCIAEo",
+            "CUIFkj8CCDBSBWxhYmVsEjMKFXJlcXVpcmVzX2NvbmZpcm1hdGlvbhgDIAEo",
+            "CFIUcmVxdWlyZXNDb25maXJtYXRpb24SKAoMcnVubmluZ190ZXh0GAQgASgJ",
+            "QgWSPwIIMFILcnVubmluZ1RleHQSKAoMc3VjY2Vzc190ZXh0GAUgASgJQgWS",
+            "PwIIMFILc3VjY2Vzc1RleHQilQEKGU5vdGlmaWNhdGlvbkFjdGlvblJlcXVl",
+            "c3QSLgoPbm90aWZpY2F0aW9uX2lkGAEgASgJQgWSPwIIQFIObm90aWZpY2F0",
+            "aW9uSWQSIgoJYWN0aW9uX2lkGAIgASgJQgWSPwIIIFIIYWN0aW9uSWQSJAoK",
+            "cmVxdWVzdF9pZBgDIAEoCUIFkj8CCCFSCXJlcXVlc3RJZCL6AQoYTm90aWZp",
+            "Y2F0aW9uQWN0aW9uUmVzdWx0Ei4KD25vdGlmaWNhdGlvbl9pZBgBIAEoCUIF",
+            "kj8CCEBSDm5vdGlmaWNhdGlvbklkEiIKCWFjdGlvbl9pZBgCIAEoCUIFkj8C",
+            "CCBSCGFjdGlvbklkEiQKCnJlcXVlc3RfaWQYAyABKAlCBZI/AgghUglyZXF1",
+            "ZXN0SWQSRQoHb3V0Y29tZRgEIAEoDjIrLm1vc2FpYy5kZXZpY2UudjEuTm90",
+            "aWZpY2F0aW9uQWN0aW9uT3V0Y29tZVIHb3V0Y29tZRIdCgZyZWFzb24YBSAB",
+            "KAlCBZI/AghgUgZyZWFzb24iigEKE05vdGlmaWNhdGlvblJlY2VpcHQSLgoP",
+            "bm90aWZpY2F0aW9uX2lkGAEgASgJQgWSPwIIQFIObm90aWZpY2F0aW9uSWQS",
+            "QwoGc3RhdHVzGAIgASgOMisubW9zYWljLmRldmljZS52MS5Ob3RpZmljYXRp",
+            "b25SZWNlaXB0U3RhdHVzUgZzdGF0dXMq/wEKFkNvbm5lY3Rpb25SZWplY3RS",
+            "ZWFzb24SKAokQ09OTkVDVElPTl9SRUpFQ1RfUkVBU09OX1VOU1BFQ0lGSUVE",
+            "EAASLgoqQ09OTkVDVElPTl9SRUpFQ1RfUkVBU09OX01BTEZPUk1FRF9SRVFV",
+            "RVNUEAESMAosQ09OTkVDVElPTl9SRUpFQ1RfUkVBU09OX1VOU1VQUE9SVEVE",
+            "X1ZFUlNJT04QAhIvCitDT05ORUNUSU9OX1JFSkVDVF9SRUFTT05fQ1JFREVO",
+            "VElBTF9SRVZPS0VEEAMSKAokQ09OTkVDVElPTl9SRUpFQ1RfUkVBU09OX1NF",
+            "UlZFUl9CVVNZEAQqfwoUTm90aWZpY2F0aW9uUHJpb3JpdHkSJQohTk9USUZJ",
+            "Q0FUSU9OX1BSSU9SSVRZX1VOU1BFQ0lGSUVEEAASIAocTk9USUZJQ0FUSU9O",
+            "X1BSSU9SSVRZX05PUk1BTBABEh4KGk5PVElGSUNBVElPTl9QUklPUklUWV9I",
+            "SUdIEAIq0wEKGU5vdGlmaWNhdGlvbkFjdGlvbk91dGNvbWUSKwonTk9USUZJ",
+            "Q0FUSU9OX0FDVElPTl9PVVRDT01FX1VOU1BFQ0lGSUVEEAASKQolTk9USUZJ",
+            "Q0FUSU9OX0FDVElPTl9PVVRDT01FX1NVQ0NFRURFRBABEjAKLE5PVElGSUNB",
+            "VElPTl9BQ1RJT05fT1VUQ09NRV9GQUlMRURfUkVUUllBQkxFEAISLAooTk9U",
+            "SUZJQ0FUSU9OX0FDVElPTl9PVVRDT01FX0ZBSUxFRF9GSU5BTBADKsQBChlO",
+            "b3RpZmljYXRpb25SZWNlaXB0U3RhdHVzEisKJ05PVElGSUNBVElPTl9SRUNF",
+            "SVBUX1NUQVRVU19VTlNQRUNJRklFRBAAEiYKIk5PVElGSUNBVElPTl9SRUNF",
+            "SVBUX1NUQVRVU19TVE9SRUQQARIpCiVOT1RJRklDQVRJT05fUkVDRUlQVF9T",
+            "VEFUVVNfRFVQTElDQVRFEAISJwojTk9USUZJQ0FUSU9OX1JFQ0VJUFRfU1RB",
+            "VFVTX0lOVkFMSUQQA2IGcHJvdG8z"));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { global::NanopbReflection.Descriptor, },
-          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::Mosaic.Device.V1.ConnectionRejectReason), typeof(global::Mosaic.Device.V1.NotificationPriority), typeof(global::Mosaic.Device.V1.NotificationReceiptStatus), }, null, new pbr::GeneratedClrTypeInfo[] {
-            new pbr::GeneratedClrTypeInfo(typeof(global::Mosaic.Device.V1.DeviceToBackendEnvelope), global::Mosaic.Device.V1.DeviceToBackendEnvelope.Parser, new[]{ "Connect", "NotificationReceipt" }, new[]{ "Payload" }, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::Mosaic.Device.V1.BackendToDeviceEnvelope), global::Mosaic.Device.V1.BackendToDeviceEnvelope.Parser, new[]{ "PairingPending", "Paired", "Rejected", "Notification" }, new[]{ "Payload" }, null, null, null),
+          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::Mosaic.Device.V1.ConnectionRejectReason), typeof(global::Mosaic.Device.V1.NotificationPriority), typeof(global::Mosaic.Device.V1.NotificationActionOutcome), typeof(global::Mosaic.Device.V1.NotificationReceiptStatus), }, null, new pbr::GeneratedClrTypeInfo[] {
+            new pbr::GeneratedClrTypeInfo(typeof(global::Mosaic.Device.V1.DeviceToBackendEnvelope), global::Mosaic.Device.V1.DeviceToBackendEnvelope.Parser, new[]{ "Connect", "NotificationReceipt", "NotificationActionRequest" }, new[]{ "Payload" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Mosaic.Device.V1.BackendToDeviceEnvelope), global::Mosaic.Device.V1.BackendToDeviceEnvelope.Parser, new[]{ "PairingPending", "Paired", "Rejected", "Notification", "NotificationActionResult" }, new[]{ "Payload" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Mosaic.Device.V1.DeviceConnect), global::Mosaic.Device.V1.DeviceConnect.Parser, new[]{ "ProtocolVersion", "AuthSecret" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Mosaic.Device.V1.PairingPending), global::Mosaic.Device.V1.PairingPending.Parser, new[]{ "Code", "ExpiresInSeconds" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Mosaic.Device.V1.DevicePaired), global::Mosaic.Device.V1.DevicePaired.Parser, null, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Mosaic.Device.V1.ConnectionRejected), global::Mosaic.Device.V1.ConnectionRejected.Parser, new[]{ "Reason" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::Mosaic.Device.V1.Notification), global::Mosaic.Device.V1.Notification.Parser, new[]{ "Id", "Priority", "Source", "Title", "Text", "OccurredAt" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Mosaic.Device.V1.Notification), global::Mosaic.Device.V1.Notification.Parser, new[]{ "Id", "Priority", "Source", "Title", "Text", "OccurredAt", "Actions" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Mosaic.Device.V1.NotificationAction), global::Mosaic.Device.V1.NotificationAction.Parser, new[]{ "ActionId", "Label", "RequiresConfirmation", "RunningText", "SuccessText" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Mosaic.Device.V1.NotificationActionRequest), global::Mosaic.Device.V1.NotificationActionRequest.Parser, new[]{ "NotificationId", "ActionId", "RequestId" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Mosaic.Device.V1.NotificationActionResult), global::Mosaic.Device.V1.NotificationActionResult.Parser, new[]{ "NotificationId", "ActionId", "RequestId", "Outcome", "Reason" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Mosaic.Device.V1.NotificationReceipt), global::Mosaic.Device.V1.NotificationReceipt.Parser, new[]{ "NotificationId", "Status" }, null, null, null, null)
           }));
     }
@@ -97,6 +125,13 @@ namespace Mosaic.Device.V1 {
     /// Interrupts even in focus mode.
     /// </summary>
     [pbr::OriginalName("NOTIFICATION_PRIORITY_HIGH")] High = 2,
+  }
+
+  public enum NotificationActionOutcome {
+    [pbr::OriginalName("NOTIFICATION_ACTION_OUTCOME_UNSPECIFIED")] Unspecified = 0,
+    [pbr::OriginalName("NOTIFICATION_ACTION_OUTCOME_SUCCEEDED")] Succeeded = 1,
+    [pbr::OriginalName("NOTIFICATION_ACTION_OUTCOME_FAILED_RETRYABLE")] FailedRetryable = 2,
+    [pbr::OriginalName("NOTIFICATION_ACTION_OUTCOME_FAILED_FINAL")] FailedFinal = 3,
   }
 
   public enum NotificationReceiptStatus {
@@ -165,6 +200,9 @@ namespace Mosaic.Device.V1 {
         case PayloadOneofCase.NotificationReceipt:
           NotificationReceipt = other.NotificationReceipt.Clone();
           break;
+        case PayloadOneofCase.NotificationActionRequest:
+          NotificationActionRequest = other.NotificationActionRequest.Clone();
+          break;
       }
 
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
@@ -203,12 +241,25 @@ namespace Mosaic.Device.V1 {
       }
     }
 
+    /// <summary>Field number for the "notification_action_request" field.</summary>
+    public const int NotificationActionRequestFieldNumber = 3;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Mosaic.Device.V1.NotificationActionRequest NotificationActionRequest {
+      get { return payloadCase_ == PayloadOneofCase.NotificationActionRequest ? (global::Mosaic.Device.V1.NotificationActionRequest) payload_ : null; }
+      set {
+        payload_ = value;
+        payloadCase_ = value == null ? PayloadOneofCase.None : PayloadOneofCase.NotificationActionRequest;
+      }
+    }
+
     private object payload_;
     /// <summary>Enum of possible cases for the "payload" oneof.</summary>
     public enum PayloadOneofCase {
       None = 0,
       Connect = 1,
       NotificationReceipt = 2,
+      NotificationActionRequest = 3,
     }
     private PayloadOneofCase payloadCase_ = PayloadOneofCase.None;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -241,6 +292,7 @@ namespace Mosaic.Device.V1 {
       }
       if (!object.Equals(Connect, other.Connect)) return false;
       if (!object.Equals(NotificationReceipt, other.NotificationReceipt)) return false;
+      if (!object.Equals(NotificationActionRequest, other.NotificationActionRequest)) return false;
       if (PayloadCase != other.PayloadCase) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
@@ -251,6 +303,7 @@ namespace Mosaic.Device.V1 {
       int hash = 1;
       if (payloadCase_ == PayloadOneofCase.Connect) hash ^= Connect.GetHashCode();
       if (payloadCase_ == PayloadOneofCase.NotificationReceipt) hash ^= NotificationReceipt.GetHashCode();
+      if (payloadCase_ == PayloadOneofCase.NotificationActionRequest) hash ^= NotificationActionRequest.GetHashCode();
       hash ^= (int) payloadCase_;
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
@@ -278,6 +331,10 @@ namespace Mosaic.Device.V1 {
         output.WriteRawTag(18);
         output.WriteMessage(NotificationReceipt);
       }
+      if (payloadCase_ == PayloadOneofCase.NotificationActionRequest) {
+        output.WriteRawTag(26);
+        output.WriteMessage(NotificationActionRequest);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -296,6 +353,10 @@ namespace Mosaic.Device.V1 {
         output.WriteRawTag(18);
         output.WriteMessage(NotificationReceipt);
       }
+      if (payloadCase_ == PayloadOneofCase.NotificationActionRequest) {
+        output.WriteRawTag(26);
+        output.WriteMessage(NotificationActionRequest);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -311,6 +372,9 @@ namespace Mosaic.Device.V1 {
       }
       if (payloadCase_ == PayloadOneofCase.NotificationReceipt) {
         size += 1 + pb::CodedOutputStream.ComputeMessageSize(NotificationReceipt);
+      }
+      if (payloadCase_ == PayloadOneofCase.NotificationActionRequest) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(NotificationActionRequest);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -336,6 +400,12 @@ namespace Mosaic.Device.V1 {
             NotificationReceipt = new global::Mosaic.Device.V1.NotificationReceipt();
           }
           NotificationReceipt.MergeFrom(other.NotificationReceipt);
+          break;
+        case PayloadOneofCase.NotificationActionRequest:
+          if (NotificationActionRequest == null) {
+            NotificationActionRequest = new global::Mosaic.Device.V1.NotificationActionRequest();
+          }
+          NotificationActionRequest.MergeFrom(other.NotificationActionRequest);
           break;
       }
 
@@ -376,6 +446,15 @@ namespace Mosaic.Device.V1 {
             NotificationReceipt = subBuilder;
             break;
           }
+          case 26: {
+            global::Mosaic.Device.V1.NotificationActionRequest subBuilder = new global::Mosaic.Device.V1.NotificationActionRequest();
+            if (payloadCase_ == PayloadOneofCase.NotificationActionRequest) {
+              subBuilder.MergeFrom(NotificationActionRequest);
+            }
+            input.ReadMessage(subBuilder);
+            NotificationActionRequest = subBuilder;
+            break;
+          }
         }
       }
     #endif
@@ -411,6 +490,15 @@ namespace Mosaic.Device.V1 {
             }
             input.ReadMessage(subBuilder);
             NotificationReceipt = subBuilder;
+            break;
+          }
+          case 26: {
+            global::Mosaic.Device.V1.NotificationActionRequest subBuilder = new global::Mosaic.Device.V1.NotificationActionRequest();
+            if (payloadCase_ == PayloadOneofCase.NotificationActionRequest) {
+              subBuilder.MergeFrom(NotificationActionRequest);
+            }
+            input.ReadMessage(subBuilder);
+            NotificationActionRequest = subBuilder;
             break;
           }
         }
@@ -467,6 +555,9 @@ namespace Mosaic.Device.V1 {
           break;
         case PayloadOneofCase.Notification:
           Notification = other.Notification.Clone();
+          break;
+        case PayloadOneofCase.NotificationActionResult:
+          NotificationActionResult = other.NotificationActionResult.Clone();
           break;
       }
 
@@ -530,6 +621,18 @@ namespace Mosaic.Device.V1 {
       }
     }
 
+    /// <summary>Field number for the "notification_action_result" field.</summary>
+    public const int NotificationActionResultFieldNumber = 5;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Mosaic.Device.V1.NotificationActionResult NotificationActionResult {
+      get { return payloadCase_ == PayloadOneofCase.NotificationActionResult ? (global::Mosaic.Device.V1.NotificationActionResult) payload_ : null; }
+      set {
+        payload_ = value;
+        payloadCase_ = value == null ? PayloadOneofCase.None : PayloadOneofCase.NotificationActionResult;
+      }
+    }
+
     private object payload_;
     /// <summary>Enum of possible cases for the "payload" oneof.</summary>
     public enum PayloadOneofCase {
@@ -538,6 +641,7 @@ namespace Mosaic.Device.V1 {
       Paired = 2,
       Rejected = 3,
       Notification = 4,
+      NotificationActionResult = 5,
     }
     private PayloadOneofCase payloadCase_ = PayloadOneofCase.None;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -572,6 +676,7 @@ namespace Mosaic.Device.V1 {
       if (!object.Equals(Paired, other.Paired)) return false;
       if (!object.Equals(Rejected, other.Rejected)) return false;
       if (!object.Equals(Notification, other.Notification)) return false;
+      if (!object.Equals(NotificationActionResult, other.NotificationActionResult)) return false;
       if (PayloadCase != other.PayloadCase) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
@@ -584,6 +689,7 @@ namespace Mosaic.Device.V1 {
       if (payloadCase_ == PayloadOneofCase.Paired) hash ^= Paired.GetHashCode();
       if (payloadCase_ == PayloadOneofCase.Rejected) hash ^= Rejected.GetHashCode();
       if (payloadCase_ == PayloadOneofCase.Notification) hash ^= Notification.GetHashCode();
+      if (payloadCase_ == PayloadOneofCase.NotificationActionResult) hash ^= NotificationActionResult.GetHashCode();
       hash ^= (int) payloadCase_;
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
@@ -619,6 +725,10 @@ namespace Mosaic.Device.V1 {
         output.WriteRawTag(34);
         output.WriteMessage(Notification);
       }
+      if (payloadCase_ == PayloadOneofCase.NotificationActionResult) {
+        output.WriteRawTag(42);
+        output.WriteMessage(NotificationActionResult);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -645,6 +755,10 @@ namespace Mosaic.Device.V1 {
         output.WriteRawTag(34);
         output.WriteMessage(Notification);
       }
+      if (payloadCase_ == PayloadOneofCase.NotificationActionResult) {
+        output.WriteRawTag(42);
+        output.WriteMessage(NotificationActionResult);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -666,6 +780,9 @@ namespace Mosaic.Device.V1 {
       }
       if (payloadCase_ == PayloadOneofCase.Notification) {
         size += 1 + pb::CodedOutputStream.ComputeMessageSize(Notification);
+      }
+      if (payloadCase_ == PayloadOneofCase.NotificationActionResult) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(NotificationActionResult);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -703,6 +820,12 @@ namespace Mosaic.Device.V1 {
             Notification = new global::Mosaic.Device.V1.Notification();
           }
           Notification.MergeFrom(other.Notification);
+          break;
+        case PayloadOneofCase.NotificationActionResult:
+          if (NotificationActionResult == null) {
+            NotificationActionResult = new global::Mosaic.Device.V1.NotificationActionResult();
+          }
+          NotificationActionResult.MergeFrom(other.NotificationActionResult);
           break;
       }
 
@@ -761,6 +884,15 @@ namespace Mosaic.Device.V1 {
             Notification = subBuilder;
             break;
           }
+          case 42: {
+            global::Mosaic.Device.V1.NotificationActionResult subBuilder = new global::Mosaic.Device.V1.NotificationActionResult();
+            if (payloadCase_ == PayloadOneofCase.NotificationActionResult) {
+              subBuilder.MergeFrom(NotificationActionResult);
+            }
+            input.ReadMessage(subBuilder);
+            NotificationActionResult = subBuilder;
+            break;
+          }
         }
       }
     #endif
@@ -814,6 +946,15 @@ namespace Mosaic.Device.V1 {
             }
             input.ReadMessage(subBuilder);
             Notification = subBuilder;
+            break;
+          }
+          case 42: {
+            global::Mosaic.Device.V1.NotificationActionResult subBuilder = new global::Mosaic.Device.V1.NotificationActionResult();
+            if (payloadCase_ == PayloadOneofCase.NotificationActionResult) {
+              subBuilder.MergeFrom(NotificationActionResult);
+            }
+            input.ReadMessage(subBuilder);
+            NotificationActionResult = subBuilder;
             break;
           }
         }
@@ -1717,6 +1858,7 @@ namespace Mosaic.Device.V1 {
       title_ = other.title_;
       text_ = other.text_;
       occurredAt_ = other.occurredAt_;
+      actions_ = other.actions_.Clone();
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -1807,6 +1949,17 @@ namespace Mosaic.Device.V1 {
       }
     }
 
+    /// <summary>Field number for the "actions" field.</summary>
+    public const int ActionsFieldNumber = 7;
+    private static readonly pb::FieldCodec<global::Mosaic.Device.V1.NotificationAction> _repeated_actions_codec
+        = pb::FieldCodec.ForMessage(58, global::Mosaic.Device.V1.NotificationAction.Parser);
+    private readonly pbc::RepeatedField<global::Mosaic.Device.V1.NotificationAction> actions_ = new pbc::RepeatedField<global::Mosaic.Device.V1.NotificationAction>();
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public pbc::RepeatedField<global::Mosaic.Device.V1.NotificationAction> Actions {
+      get { return actions_; }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -1828,6 +1981,7 @@ namespace Mosaic.Device.V1 {
       if (Title != other.Title) return false;
       if (Text != other.Text) return false;
       if (OccurredAt != other.OccurredAt) return false;
+      if(!actions_.Equals(other.actions_)) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -1841,6 +1995,7 @@ namespace Mosaic.Device.V1 {
       if (Title.Length != 0) hash ^= Title.GetHashCode();
       if (Text.Length != 0) hash ^= Text.GetHashCode();
       if (OccurredAt != 0L) hash ^= OccurredAt.GetHashCode();
+      hash ^= actions_.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -1883,6 +2038,7 @@ namespace Mosaic.Device.V1 {
         output.WriteRawTag(48);
         output.WriteInt64(OccurredAt);
       }
+      actions_.WriteTo(output, _repeated_actions_codec);
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -1917,6 +2073,7 @@ namespace Mosaic.Device.V1 {
         output.WriteRawTag(48);
         output.WriteInt64(OccurredAt);
       }
+      actions_.WriteTo(ref output, _repeated_actions_codec);
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -1945,6 +2102,7 @@ namespace Mosaic.Device.V1 {
       if (OccurredAt != 0L) {
         size += 1 + pb::CodedOutputStream.ComputeInt64Size(OccurredAt);
       }
+      size += actions_.CalculateSize(_repeated_actions_codec);
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
       }
@@ -1975,6 +2133,7 @@ namespace Mosaic.Device.V1 {
       if (other.OccurredAt != 0L) {
         OccurredAt = other.OccurredAt;
       }
+      actions_.Add(other.actions_);
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
 
@@ -2016,6 +2175,10 @@ namespace Mosaic.Device.V1 {
           }
           case 48: {
             OccurredAt = input.ReadInt64();
+            break;
+          }
+          case 58: {
+            actions_.AddEntriesFrom(input, _repeated_actions_codec);
             break;
           }
         }
@@ -2061,6 +2224,987 @@ namespace Mosaic.Device.V1 {
             OccurredAt = input.ReadInt64();
             break;
           }
+          case 58: {
+            actions_.AddEntriesFrom(ref input, _repeated_actions_codec);
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// Display strings are supplied by the integration. The device treats the ID
+  /// as opaque and uses it only with this notification.
+  /// </summary>
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class NotificationAction : pb::IMessage<NotificationAction>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<NotificationAction> _parser = new pb::MessageParser<NotificationAction>(() => new NotificationAction());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<NotificationAction> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Mosaic.Device.V1.EventsReflection.Descriptor.MessageTypes[7]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public NotificationAction() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public NotificationAction(NotificationAction other) : this() {
+      actionId_ = other.actionId_;
+      label_ = other.label_;
+      requiresConfirmation_ = other.requiresConfirmation_;
+      runningText_ = other.runningText_;
+      successText_ = other.successText_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public NotificationAction Clone() {
+      return new NotificationAction(this);
+    }
+
+    /// <summary>Field number for the "action_id" field.</summary>
+    public const int ActionIdFieldNumber = 1;
+    private string actionId_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string ActionId {
+      get { return actionId_; }
+      set {
+        actionId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "label" field.</summary>
+    public const int LabelFieldNumber = 2;
+    private string label_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string Label {
+      get { return label_; }
+      set {
+        label_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "requires_confirmation" field.</summary>
+    public const int RequiresConfirmationFieldNumber = 3;
+    private bool requiresConfirmation_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool RequiresConfirmation {
+      get { return requiresConfirmation_; }
+      set {
+        requiresConfirmation_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "running_text" field.</summary>
+    public const int RunningTextFieldNumber = 4;
+    private string runningText_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string RunningText {
+      get { return runningText_; }
+      set {
+        runningText_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "success_text" field.</summary>
+    public const int SuccessTextFieldNumber = 5;
+    private string successText_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string SuccessText {
+      get { return successText_; }
+      set {
+        successText_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as NotificationAction);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(NotificationAction other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (ActionId != other.ActionId) return false;
+      if (Label != other.Label) return false;
+      if (RequiresConfirmation != other.RequiresConfirmation) return false;
+      if (RunningText != other.RunningText) return false;
+      if (SuccessText != other.SuccessText) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (ActionId.Length != 0) hash ^= ActionId.GetHashCode();
+      if (Label.Length != 0) hash ^= Label.GetHashCode();
+      if (RequiresConfirmation != false) hash ^= RequiresConfirmation.GetHashCode();
+      if (RunningText.Length != 0) hash ^= RunningText.GetHashCode();
+      if (SuccessText.Length != 0) hash ^= SuccessText.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (ActionId.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(ActionId);
+      }
+      if (Label.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(Label);
+      }
+      if (RequiresConfirmation != false) {
+        output.WriteRawTag(24);
+        output.WriteBool(RequiresConfirmation);
+      }
+      if (RunningText.Length != 0) {
+        output.WriteRawTag(34);
+        output.WriteString(RunningText);
+      }
+      if (SuccessText.Length != 0) {
+        output.WriteRawTag(42);
+        output.WriteString(SuccessText);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (ActionId.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(ActionId);
+      }
+      if (Label.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(Label);
+      }
+      if (RequiresConfirmation != false) {
+        output.WriteRawTag(24);
+        output.WriteBool(RequiresConfirmation);
+      }
+      if (RunningText.Length != 0) {
+        output.WriteRawTag(34);
+        output.WriteString(RunningText);
+      }
+      if (SuccessText.Length != 0) {
+        output.WriteRawTag(42);
+        output.WriteString(SuccessText);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (ActionId.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(ActionId);
+      }
+      if (Label.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(Label);
+      }
+      if (RequiresConfirmation != false) {
+        size += 1 + 1;
+      }
+      if (RunningText.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(RunningText);
+      }
+      if (SuccessText.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(SuccessText);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(NotificationAction other) {
+      if (other == null) {
+        return;
+      }
+      if (other.ActionId.Length != 0) {
+        ActionId = other.ActionId;
+      }
+      if (other.Label.Length != 0) {
+        Label = other.Label;
+      }
+      if (other.RequiresConfirmation != false) {
+        RequiresConfirmation = other.RequiresConfirmation;
+      }
+      if (other.RunningText.Length != 0) {
+        RunningText = other.RunningText;
+      }
+      if (other.SuccessText.Length != 0) {
+        SuccessText = other.SuccessText;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 10: {
+            ActionId = input.ReadString();
+            break;
+          }
+          case 18: {
+            Label = input.ReadString();
+            break;
+          }
+          case 24: {
+            RequiresConfirmation = input.ReadBool();
+            break;
+          }
+          case 34: {
+            RunningText = input.ReadString();
+            break;
+          }
+          case 42: {
+            SuccessText = input.ReadString();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 10: {
+            ActionId = input.ReadString();
+            break;
+          }
+          case 18: {
+            Label = input.ReadString();
+            break;
+          }
+          case 24: {
+            RequiresConfirmation = input.ReadBool();
+            break;
+          }
+          case 34: {
+            RunningText = input.ReadString();
+            break;
+          }
+          case 42: {
+            SuccessText = input.ReadString();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// Sent only after paired. A replay keeps all three IDs unchanged.
+  /// </summary>
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class NotificationActionRequest : pb::IMessage<NotificationActionRequest>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<NotificationActionRequest> _parser = new pb::MessageParser<NotificationActionRequest>(() => new NotificationActionRequest());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<NotificationActionRequest> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Mosaic.Device.V1.EventsReflection.Descriptor.MessageTypes[8]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public NotificationActionRequest() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public NotificationActionRequest(NotificationActionRequest other) : this() {
+      notificationId_ = other.notificationId_;
+      actionId_ = other.actionId_;
+      requestId_ = other.requestId_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public NotificationActionRequest Clone() {
+      return new NotificationActionRequest(this);
+    }
+
+    /// <summary>Field number for the "notification_id" field.</summary>
+    public const int NotificationIdFieldNumber = 1;
+    private string notificationId_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string NotificationId {
+      get { return notificationId_; }
+      set {
+        notificationId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "action_id" field.</summary>
+    public const int ActionIdFieldNumber = 2;
+    private string actionId_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string ActionId {
+      get { return actionId_; }
+      set {
+        actionId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "request_id" field.</summary>
+    public const int RequestIdFieldNumber = 3;
+    private string requestId_ = "";
+    /// <summary>
+    /// A device-generated identifier encoded as 32 lowercase hexadecimal digits.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string RequestId {
+      get { return requestId_; }
+      set {
+        requestId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as NotificationActionRequest);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(NotificationActionRequest other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (NotificationId != other.NotificationId) return false;
+      if (ActionId != other.ActionId) return false;
+      if (RequestId != other.RequestId) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (NotificationId.Length != 0) hash ^= NotificationId.GetHashCode();
+      if (ActionId.Length != 0) hash ^= ActionId.GetHashCode();
+      if (RequestId.Length != 0) hash ^= RequestId.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (NotificationId.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(NotificationId);
+      }
+      if (ActionId.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(ActionId);
+      }
+      if (RequestId.Length != 0) {
+        output.WriteRawTag(26);
+        output.WriteString(RequestId);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (NotificationId.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(NotificationId);
+      }
+      if (ActionId.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(ActionId);
+      }
+      if (RequestId.Length != 0) {
+        output.WriteRawTag(26);
+        output.WriteString(RequestId);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (NotificationId.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(NotificationId);
+      }
+      if (ActionId.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(ActionId);
+      }
+      if (RequestId.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(RequestId);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(NotificationActionRequest other) {
+      if (other == null) {
+        return;
+      }
+      if (other.NotificationId.Length != 0) {
+        NotificationId = other.NotificationId;
+      }
+      if (other.ActionId.Length != 0) {
+        ActionId = other.ActionId;
+      }
+      if (other.RequestId.Length != 0) {
+        RequestId = other.RequestId;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 10: {
+            NotificationId = input.ReadString();
+            break;
+          }
+          case 18: {
+            ActionId = input.ReadString();
+            break;
+          }
+          case 26: {
+            RequestId = input.ReadString();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 10: {
+            NotificationId = input.ReadString();
+            break;
+          }
+          case 18: {
+            ActionId = input.ReadString();
+            break;
+          }
+          case 26: {
+            RequestId = input.ReadString();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// Echoes the request IDs. Failure reasons are plain display text.
+  /// </summary>
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class NotificationActionResult : pb::IMessage<NotificationActionResult>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<NotificationActionResult> _parser = new pb::MessageParser<NotificationActionResult>(() => new NotificationActionResult());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<NotificationActionResult> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Mosaic.Device.V1.EventsReflection.Descriptor.MessageTypes[9]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public NotificationActionResult() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public NotificationActionResult(NotificationActionResult other) : this() {
+      notificationId_ = other.notificationId_;
+      actionId_ = other.actionId_;
+      requestId_ = other.requestId_;
+      outcome_ = other.outcome_;
+      reason_ = other.reason_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public NotificationActionResult Clone() {
+      return new NotificationActionResult(this);
+    }
+
+    /// <summary>Field number for the "notification_id" field.</summary>
+    public const int NotificationIdFieldNumber = 1;
+    private string notificationId_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string NotificationId {
+      get { return notificationId_; }
+      set {
+        notificationId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "action_id" field.</summary>
+    public const int ActionIdFieldNumber = 2;
+    private string actionId_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string ActionId {
+      get { return actionId_; }
+      set {
+        actionId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "request_id" field.</summary>
+    public const int RequestIdFieldNumber = 3;
+    private string requestId_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string RequestId {
+      get { return requestId_; }
+      set {
+        requestId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "outcome" field.</summary>
+    public const int OutcomeFieldNumber = 4;
+    private global::Mosaic.Device.V1.NotificationActionOutcome outcome_ = global::Mosaic.Device.V1.NotificationActionOutcome.Unspecified;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Mosaic.Device.V1.NotificationActionOutcome Outcome {
+      get { return outcome_; }
+      set {
+        outcome_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "reason" field.</summary>
+    public const int ReasonFieldNumber = 5;
+    private string reason_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string Reason {
+      get { return reason_; }
+      set {
+        reason_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as NotificationActionResult);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(NotificationActionResult other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (NotificationId != other.NotificationId) return false;
+      if (ActionId != other.ActionId) return false;
+      if (RequestId != other.RequestId) return false;
+      if (Outcome != other.Outcome) return false;
+      if (Reason != other.Reason) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (NotificationId.Length != 0) hash ^= NotificationId.GetHashCode();
+      if (ActionId.Length != 0) hash ^= ActionId.GetHashCode();
+      if (RequestId.Length != 0) hash ^= RequestId.GetHashCode();
+      if (Outcome != global::Mosaic.Device.V1.NotificationActionOutcome.Unspecified) hash ^= Outcome.GetHashCode();
+      if (Reason.Length != 0) hash ^= Reason.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (NotificationId.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(NotificationId);
+      }
+      if (ActionId.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(ActionId);
+      }
+      if (RequestId.Length != 0) {
+        output.WriteRawTag(26);
+        output.WriteString(RequestId);
+      }
+      if (Outcome != global::Mosaic.Device.V1.NotificationActionOutcome.Unspecified) {
+        output.WriteRawTag(32);
+        output.WriteEnum((int) Outcome);
+      }
+      if (Reason.Length != 0) {
+        output.WriteRawTag(42);
+        output.WriteString(Reason);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (NotificationId.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(NotificationId);
+      }
+      if (ActionId.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(ActionId);
+      }
+      if (RequestId.Length != 0) {
+        output.WriteRawTag(26);
+        output.WriteString(RequestId);
+      }
+      if (Outcome != global::Mosaic.Device.V1.NotificationActionOutcome.Unspecified) {
+        output.WriteRawTag(32);
+        output.WriteEnum((int) Outcome);
+      }
+      if (Reason.Length != 0) {
+        output.WriteRawTag(42);
+        output.WriteString(Reason);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (NotificationId.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(NotificationId);
+      }
+      if (ActionId.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(ActionId);
+      }
+      if (RequestId.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(RequestId);
+      }
+      if (Outcome != global::Mosaic.Device.V1.NotificationActionOutcome.Unspecified) {
+        size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) Outcome);
+      }
+      if (Reason.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(Reason);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(NotificationActionResult other) {
+      if (other == null) {
+        return;
+      }
+      if (other.NotificationId.Length != 0) {
+        NotificationId = other.NotificationId;
+      }
+      if (other.ActionId.Length != 0) {
+        ActionId = other.ActionId;
+      }
+      if (other.RequestId.Length != 0) {
+        RequestId = other.RequestId;
+      }
+      if (other.Outcome != global::Mosaic.Device.V1.NotificationActionOutcome.Unspecified) {
+        Outcome = other.Outcome;
+      }
+      if (other.Reason.Length != 0) {
+        Reason = other.Reason;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 10: {
+            NotificationId = input.ReadString();
+            break;
+          }
+          case 18: {
+            ActionId = input.ReadString();
+            break;
+          }
+          case 26: {
+            RequestId = input.ReadString();
+            break;
+          }
+          case 32: {
+            Outcome = (global::Mosaic.Device.V1.NotificationActionOutcome) input.ReadEnum();
+            break;
+          }
+          case 42: {
+            Reason = input.ReadString();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 10: {
+            NotificationId = input.ReadString();
+            break;
+          }
+          case 18: {
+            ActionId = input.ReadString();
+            break;
+          }
+          case 26: {
+            RequestId = input.ReadString();
+            break;
+          }
+          case 32: {
+            Outcome = (global::Mosaic.Device.V1.NotificationActionOutcome) input.ReadEnum();
+            break;
+          }
+          case 42: {
+            Reason = input.ReadString();
+            break;
+          }
         }
       }
     }
@@ -2087,7 +3231,7 @@ namespace Mosaic.Device.V1 {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Mosaic.Device.V1.EventsReflection.Descriptor.MessageTypes[7]; }
+      get { return global::Mosaic.Device.V1.EventsReflection.Descriptor.MessageTypes[10]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]

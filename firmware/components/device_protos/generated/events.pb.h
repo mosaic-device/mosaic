@@ -25,6 +25,13 @@ typedef enum _mosaic_device_v1_NotificationPriority {
     mosaic_device_v1_NotificationPriority_NOTIFICATION_PRIORITY_HIGH = 2
 } mosaic_device_v1_NotificationPriority;
 
+typedef enum _mosaic_device_v1_NotificationActionOutcome {
+    mosaic_device_v1_NotificationActionOutcome_NOTIFICATION_ACTION_OUTCOME_UNSPECIFIED = 0,
+    mosaic_device_v1_NotificationActionOutcome_NOTIFICATION_ACTION_OUTCOME_SUCCEEDED = 1,
+    mosaic_device_v1_NotificationActionOutcome_NOTIFICATION_ACTION_OUTCOME_FAILED_RETRYABLE = 2,
+    mosaic_device_v1_NotificationActionOutcome_NOTIFICATION_ACTION_OUTCOME_FAILED_FINAL = 3
+} mosaic_device_v1_NotificationActionOutcome;
+
 typedef enum _mosaic_device_v1_NotificationReceiptStatus {
     mosaic_device_v1_NotificationReceiptStatus_NOTIFICATION_RECEIPT_STATUS_UNSPECIFIED = 0,
     /* New, and now in the device's list. */
@@ -62,6 +69,16 @@ typedef struct _mosaic_device_v1_ConnectionRejected {
     mosaic_device_v1_ConnectionRejectReason reason;
 } mosaic_device_v1_ConnectionRejected;
 
+/* Display strings are supplied by the integration. The device treats the ID
+ as opaque and uses it only with this notification. */
+typedef struct _mosaic_device_v1_NotificationAction {
+    char action_id[32];
+    char label[48];
+    bool requires_confirmation;
+    char running_text[48];
+    char success_text[48];
+} mosaic_device_v1_NotificationAction;
+
 /* Sent only after paired. String limits count UTF-8 bytes, including nanopb's
  terminating NUL; the server truncates text to fit before sending. */
 typedef struct _mosaic_device_v1_Notification {
@@ -74,7 +91,26 @@ typedef struct _mosaic_device_v1_Notification {
     char text[1024];
     /* When the event happened, in Unix seconds, not when it was sent. */
     int64_t occurred_at;
+    pb_size_t actions_count;
+    mosaic_device_v1_NotificationAction actions[2];
 } mosaic_device_v1_Notification;
+
+/* Sent only after paired. A replay keeps all three IDs unchanged. */
+typedef struct _mosaic_device_v1_NotificationActionRequest {
+    char notification_id[64];
+    char action_id[32];
+    /* A device-generated identifier encoded as 32 lowercase hexadecimal digits. */
+    char request_id[33];
+} mosaic_device_v1_NotificationActionRequest;
+
+/* Echoes the request IDs. Failure reasons are plain display text. */
+typedef struct _mosaic_device_v1_NotificationActionResult {
+    char notification_id[64];
+    char action_id[32];
+    char request_id[33];
+    mosaic_device_v1_NotificationActionOutcome outcome;
+    char reason[96];
+} mosaic_device_v1_NotificationActionResult;
 
 typedef struct _mosaic_device_v1_BackendToDeviceEnvelope {
     pb_size_t which_payload;
@@ -84,6 +120,7 @@ typedef struct _mosaic_device_v1_BackendToDeviceEnvelope {
         /* Never renumber: a future server needs it to tell an old device to update. */
         mosaic_device_v1_ConnectionRejected rejected;
         mosaic_device_v1_Notification notification;
+        mosaic_device_v1_NotificationActionResult notification_action_result;
     } payload;
 } mosaic_device_v1_BackendToDeviceEnvelope;
 
@@ -103,6 +140,7 @@ typedef struct _mosaic_device_v1_DeviceToBackendEnvelope {
         /* Never renumber: a future server needs it to tell an old device to update. */
         mosaic_device_v1_DeviceConnect connect;
         mosaic_device_v1_NotificationReceipt notification_receipt;
+        mosaic_device_v1_NotificationActionRequest notification_action_request;
     } payload;
 } mosaic_device_v1_DeviceToBackendEnvelope;
 
@@ -120,6 +158,10 @@ extern "C" {
 #define _mosaic_device_v1_NotificationPriority_MAX mosaic_device_v1_NotificationPriority_NOTIFICATION_PRIORITY_HIGH
 #define _mosaic_device_v1_NotificationPriority_ARRAYSIZE ((mosaic_device_v1_NotificationPriority)(mosaic_device_v1_NotificationPriority_NOTIFICATION_PRIORITY_HIGH+1))
 
+#define _mosaic_device_v1_NotificationActionOutcome_MIN mosaic_device_v1_NotificationActionOutcome_NOTIFICATION_ACTION_OUTCOME_UNSPECIFIED
+#define _mosaic_device_v1_NotificationActionOutcome_MAX mosaic_device_v1_NotificationActionOutcome_NOTIFICATION_ACTION_OUTCOME_FAILED_FINAL
+#define _mosaic_device_v1_NotificationActionOutcome_ARRAYSIZE ((mosaic_device_v1_NotificationActionOutcome)(mosaic_device_v1_NotificationActionOutcome_NOTIFICATION_ACTION_OUTCOME_FAILED_FINAL+1))
+
 #define _mosaic_device_v1_NotificationReceiptStatus_MIN mosaic_device_v1_NotificationReceiptStatus_NOTIFICATION_RECEIPT_STATUS_UNSPECIFIED
 #define _mosaic_device_v1_NotificationReceiptStatus_MAX mosaic_device_v1_NotificationReceiptStatus_NOTIFICATION_RECEIPT_STATUS_INVALID
 #define _mosaic_device_v1_NotificationReceiptStatus_ARRAYSIZE ((mosaic_device_v1_NotificationReceiptStatus)(mosaic_device_v1_NotificationReceiptStatus_NOTIFICATION_RECEIPT_STATUS_INVALID+1))
@@ -133,6 +175,10 @@ extern "C" {
 
 #define mosaic_device_v1_Notification_priority_ENUMTYPE mosaic_device_v1_NotificationPriority
 
+
+
+#define mosaic_device_v1_NotificationActionResult_outcome_ENUMTYPE mosaic_device_v1_NotificationActionOutcome
+
 #define mosaic_device_v1_NotificationReceipt_status_ENUMTYPE mosaic_device_v1_NotificationReceiptStatus
 
 
@@ -143,7 +189,10 @@ extern "C" {
 #define mosaic_device_v1_PairingPending_init_default {"", 0}
 #define mosaic_device_v1_DevicePaired_init_default {0}
 #define mosaic_device_v1_ConnectionRejected_init_default {_mosaic_device_v1_ConnectionRejectReason_MIN}
-#define mosaic_device_v1_Notification_init_default {"", _mosaic_device_v1_NotificationPriority_MIN, "", "", "", 0}
+#define mosaic_device_v1_Notification_init_default {"", _mosaic_device_v1_NotificationPriority_MIN, "", "", "", 0, 0, {mosaic_device_v1_NotificationAction_init_default, mosaic_device_v1_NotificationAction_init_default}}
+#define mosaic_device_v1_NotificationAction_init_default {"", "", 0, "", ""}
+#define mosaic_device_v1_NotificationActionRequest_init_default {"", "", ""}
+#define mosaic_device_v1_NotificationActionResult_init_default {"", "", "", _mosaic_device_v1_NotificationActionOutcome_MIN, ""}
 #define mosaic_device_v1_NotificationReceipt_init_default {"", _mosaic_device_v1_NotificationReceiptStatus_MIN}
 #define mosaic_device_v1_DeviceToBackendEnvelope_init_zero {0, {mosaic_device_v1_DeviceConnect_init_zero}}
 #define mosaic_device_v1_BackendToDeviceEnvelope_init_zero {0, {mosaic_device_v1_PairingPending_init_zero}}
@@ -151,7 +200,10 @@ extern "C" {
 #define mosaic_device_v1_PairingPending_init_zero {"", 0}
 #define mosaic_device_v1_DevicePaired_init_zero  {0}
 #define mosaic_device_v1_ConnectionRejected_init_zero {_mosaic_device_v1_ConnectionRejectReason_MIN}
-#define mosaic_device_v1_Notification_init_zero  {"", _mosaic_device_v1_NotificationPriority_MIN, "", "", "", 0}
+#define mosaic_device_v1_Notification_init_zero  {"", _mosaic_device_v1_NotificationPriority_MIN, "", "", "", 0, 0, {mosaic_device_v1_NotificationAction_init_zero, mosaic_device_v1_NotificationAction_init_zero}}
+#define mosaic_device_v1_NotificationAction_init_zero {"", "", 0, "", ""}
+#define mosaic_device_v1_NotificationActionRequest_init_zero {"", "", ""}
+#define mosaic_device_v1_NotificationActionResult_init_zero {"", "", "", _mosaic_device_v1_NotificationActionOutcome_MIN, ""}
 #define mosaic_device_v1_NotificationReceipt_init_zero {"", _mosaic_device_v1_NotificationReceiptStatus_MIN}
 
 /* Field tags (for use in manual encoding/decoding) */
@@ -160,41 +212,61 @@ extern "C" {
 #define mosaic_device_v1_PairingPending_code_tag 1
 #define mosaic_device_v1_PairingPending_expires_in_seconds_tag 2
 #define mosaic_device_v1_ConnectionRejected_reason_tag 1
+#define mosaic_device_v1_NotificationAction_action_id_tag 1
+#define mosaic_device_v1_NotificationAction_label_tag 2
+#define mosaic_device_v1_NotificationAction_requires_confirmation_tag 3
+#define mosaic_device_v1_NotificationAction_running_text_tag 4
+#define mosaic_device_v1_NotificationAction_success_text_tag 5
 #define mosaic_device_v1_Notification_id_tag     1
 #define mosaic_device_v1_Notification_priority_tag 2
 #define mosaic_device_v1_Notification_source_tag 3
 #define mosaic_device_v1_Notification_title_tag  4
 #define mosaic_device_v1_Notification_text_tag   5
 #define mosaic_device_v1_Notification_occurred_at_tag 6
+#define mosaic_device_v1_Notification_actions_tag 7
+#define mosaic_device_v1_NotificationActionRequest_notification_id_tag 1
+#define mosaic_device_v1_NotificationActionRequest_action_id_tag 2
+#define mosaic_device_v1_NotificationActionRequest_request_id_tag 3
+#define mosaic_device_v1_NotificationActionResult_notification_id_tag 1
+#define mosaic_device_v1_NotificationActionResult_action_id_tag 2
+#define mosaic_device_v1_NotificationActionResult_request_id_tag 3
+#define mosaic_device_v1_NotificationActionResult_outcome_tag 4
+#define mosaic_device_v1_NotificationActionResult_reason_tag 5
 #define mosaic_device_v1_BackendToDeviceEnvelope_pairing_pending_tag 1
 #define mosaic_device_v1_BackendToDeviceEnvelope_paired_tag 2
 #define mosaic_device_v1_BackendToDeviceEnvelope_rejected_tag 3
 #define mosaic_device_v1_BackendToDeviceEnvelope_notification_tag 4
+#define mosaic_device_v1_BackendToDeviceEnvelope_notification_action_result_tag 5
 #define mosaic_device_v1_NotificationReceipt_notification_id_tag 1
 #define mosaic_device_v1_NotificationReceipt_status_tag 2
 #define mosaic_device_v1_DeviceToBackendEnvelope_connect_tag 1
 #define mosaic_device_v1_DeviceToBackendEnvelope_notification_receipt_tag 2
+#define mosaic_device_v1_DeviceToBackendEnvelope_notification_action_request_tag 3
 
 /* Struct field encoding specification for nanopb */
 #define mosaic_device_v1_DeviceToBackendEnvelope_FIELDLIST(X, a) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload,connect,payload.connect),   1) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (payload,notification_receipt,payload.notification_receipt),   2)
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,notification_receipt,payload.notification_receipt),   2) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,notification_action_request,payload.notification_action_request),   3)
 #define mosaic_device_v1_DeviceToBackendEnvelope_CALLBACK NULL
 #define mosaic_device_v1_DeviceToBackendEnvelope_DEFAULT NULL
 #define mosaic_device_v1_DeviceToBackendEnvelope_payload_connect_MSGTYPE mosaic_device_v1_DeviceConnect
 #define mosaic_device_v1_DeviceToBackendEnvelope_payload_notification_receipt_MSGTYPE mosaic_device_v1_NotificationReceipt
+#define mosaic_device_v1_DeviceToBackendEnvelope_payload_notification_action_request_MSGTYPE mosaic_device_v1_NotificationActionRequest
 
 #define mosaic_device_v1_BackendToDeviceEnvelope_FIELDLIST(X, a) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload,pairing_pending,payload.pairing_pending),   1) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload,paired,payload.paired),   2) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload,rejected,payload.rejected),   3) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (payload,notification,payload.notification),   4)
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,notification,payload.notification),   4) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,notification_action_result,payload.notification_action_result),   5)
 #define mosaic_device_v1_BackendToDeviceEnvelope_CALLBACK NULL
 #define mosaic_device_v1_BackendToDeviceEnvelope_DEFAULT NULL
 #define mosaic_device_v1_BackendToDeviceEnvelope_payload_pairing_pending_MSGTYPE mosaic_device_v1_PairingPending
 #define mosaic_device_v1_BackendToDeviceEnvelope_payload_paired_MSGTYPE mosaic_device_v1_DevicePaired
 #define mosaic_device_v1_BackendToDeviceEnvelope_payload_rejected_MSGTYPE mosaic_device_v1_ConnectionRejected
 #define mosaic_device_v1_BackendToDeviceEnvelope_payload_notification_MSGTYPE mosaic_device_v1_Notification
+#define mosaic_device_v1_BackendToDeviceEnvelope_payload_notification_action_result_MSGTYPE mosaic_device_v1_NotificationActionResult
 
 #define mosaic_device_v1_DeviceConnect_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UINT32,   protocol_version,   1) \
@@ -224,9 +296,36 @@ X(a, STATIC,   SINGULAR, UENUM,    priority,          2) \
 X(a, STATIC,   SINGULAR, STRING,   source,            3) \
 X(a, STATIC,   SINGULAR, STRING,   title,             4) \
 X(a, STATIC,   SINGULAR, STRING,   text,              5) \
-X(a, STATIC,   SINGULAR, INT64,    occurred_at,       6)
+X(a, STATIC,   SINGULAR, INT64,    occurred_at,       6) \
+X(a, STATIC,   REPEATED, MESSAGE,  actions,           7)
 #define mosaic_device_v1_Notification_CALLBACK NULL
 #define mosaic_device_v1_Notification_DEFAULT NULL
+#define mosaic_device_v1_Notification_actions_MSGTYPE mosaic_device_v1_NotificationAction
+
+#define mosaic_device_v1_NotificationAction_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, STRING,   action_id,         1) \
+X(a, STATIC,   SINGULAR, STRING,   label,             2) \
+X(a, STATIC,   SINGULAR, BOOL,     requires_confirmation,   3) \
+X(a, STATIC,   SINGULAR, STRING,   running_text,      4) \
+X(a, STATIC,   SINGULAR, STRING,   success_text,      5)
+#define mosaic_device_v1_NotificationAction_CALLBACK NULL
+#define mosaic_device_v1_NotificationAction_DEFAULT NULL
+
+#define mosaic_device_v1_NotificationActionRequest_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, STRING,   notification_id,   1) \
+X(a, STATIC,   SINGULAR, STRING,   action_id,         2) \
+X(a, STATIC,   SINGULAR, STRING,   request_id,        3)
+#define mosaic_device_v1_NotificationActionRequest_CALLBACK NULL
+#define mosaic_device_v1_NotificationActionRequest_DEFAULT NULL
+
+#define mosaic_device_v1_NotificationActionResult_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, STRING,   notification_id,   1) \
+X(a, STATIC,   SINGULAR, STRING,   action_id,         2) \
+X(a, STATIC,   SINGULAR, STRING,   request_id,        3) \
+X(a, STATIC,   SINGULAR, UENUM,    outcome,           4) \
+X(a, STATIC,   SINGULAR, STRING,   reason,            5)
+#define mosaic_device_v1_NotificationActionResult_CALLBACK NULL
+#define mosaic_device_v1_NotificationActionResult_DEFAULT NULL
 
 #define mosaic_device_v1_NotificationReceipt_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   notification_id,   1) \
@@ -241,6 +340,9 @@ extern const pb_msgdesc_t mosaic_device_v1_PairingPending_msg;
 extern const pb_msgdesc_t mosaic_device_v1_DevicePaired_msg;
 extern const pb_msgdesc_t mosaic_device_v1_ConnectionRejected_msg;
 extern const pb_msgdesc_t mosaic_device_v1_Notification_msg;
+extern const pb_msgdesc_t mosaic_device_v1_NotificationAction_msg;
+extern const pb_msgdesc_t mosaic_device_v1_NotificationActionRequest_msg;
+extern const pb_msgdesc_t mosaic_device_v1_NotificationActionResult_msg;
 extern const pb_msgdesc_t mosaic_device_v1_NotificationReceipt_msg;
 
 /* Defines for backwards compatibility with code written before nanopb-0.4.0 */
@@ -251,17 +353,23 @@ extern const pb_msgdesc_t mosaic_device_v1_NotificationReceipt_msg;
 #define mosaic_device_v1_DevicePaired_fields &mosaic_device_v1_DevicePaired_msg
 #define mosaic_device_v1_ConnectionRejected_fields &mosaic_device_v1_ConnectionRejected_msg
 #define mosaic_device_v1_Notification_fields &mosaic_device_v1_Notification_msg
+#define mosaic_device_v1_NotificationAction_fields &mosaic_device_v1_NotificationAction_msg
+#define mosaic_device_v1_NotificationActionRequest_fields &mosaic_device_v1_NotificationActionRequest_msg
+#define mosaic_device_v1_NotificationActionResult_fields &mosaic_device_v1_NotificationActionResult_msg
 #define mosaic_device_v1_NotificationReceipt_fields &mosaic_device_v1_NotificationReceipt_msg
 
 /* Maximum encoded size of messages (where known) */
 #define MOSAIC_DEVICE_V1_EVENTS_PB_H_MAX_SIZE    mosaic_device_v1_BackendToDeviceEnvelope_size
-#define mosaic_device_v1_BackendToDeviceEnvelope_size 1270
+#define mosaic_device_v1_BackendToDeviceEnvelope_size 1640
 #define mosaic_device_v1_ConnectionRejected_size 2
 #define mosaic_device_v1_DeviceConnect_size      40
 #define mosaic_device_v1_DevicePaired_size       0
-#define mosaic_device_v1_DeviceToBackendEnvelope_size 69
+#define mosaic_device_v1_DeviceToBackendEnvelope_size 135
+#define mosaic_device_v1_NotificationActionRequest_size 132
+#define mosaic_device_v1_NotificationActionResult_size 231
+#define mosaic_device_v1_NotificationAction_size 182
 #define mosaic_device_v1_NotificationReceipt_size 67
-#define mosaic_device_v1_Notification_size       1267
+#define mosaic_device_v1_Notification_size       1637
 #define mosaic_device_v1_PairingPending_size     16
 
 #ifdef __cplusplus

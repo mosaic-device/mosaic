@@ -89,6 +89,37 @@ notifications::Notification full_notification() {
     return n;
 }
 
+notifications::Notification approve_notification() {
+    auto n = test_notification();
+    notifications::copy_text(n.source, "GitHub");
+    notifications::copy_text(n.title, "Review requested: Sample");
+    n.action_count = 1;
+    auto& approve = n.actions[0];
+    notifications::copy_text(approve.id, "approve");
+    notifications::copy_text(approve.label, "Approve");
+    notifications::copy_text(approve.running_text, "Approving\xE2\x80\xA6");
+    notifications::copy_text(approve.success_text, "Approved \xE2\x9C\x93");
+    approve.requires_confirmation = true;
+    return n;
+}
+
+notifications::Notification full_action_notification() {
+    auto n = full_notification();
+    n.action_count = n.actions.size();
+    std::string running;
+    for (int i = 0; i < 23; ++i)
+        running += "\xC3\xA9";
+    for (size_t i = 0; i < n.actions.size(); ++i) {
+        auto& action = n.actions[i];
+        notifications::copy_text(action.id, std::string(31, i == 0 ? 'A' : 'B'));
+        notifications::copy_text(action.label, std::string(47, 'L'));
+        notifications::copy_text(action.running_text, running + "!");
+        notifications::copy_text(action.success_text, std::string(47, 'S'));
+        action.requires_confirmation = true;
+    }
+    return n;
+}
+
 void receipts_match_the_golden_frames(const std::map<std::string, Golden>& golden) {
     const std::pair<const char*, notifications::Receipt> receipts[] = {
         { "d2s receipt_stored", notifications::Receipt::stored },
@@ -105,7 +136,7 @@ void receipts_match_the_golden_frames(const std::map<std::string, Golden>& golde
     assert(encode_receipt(std::string(64, 'I'), notifications::Receipt::stored, out) == 0);
 }
 
-bool same(Reply actual, Reply expected) {
+bool same(const Reply& actual, const Reply& expected) {
     if (actual.frame != expected.frame)
         return false;
     if (actual.frame == Frame::pairing_pending)
@@ -113,6 +144,17 @@ bool same(Reply actual, Reply expected) {
     if (actual.frame == Frame::notification) {
         const auto& a = actual.notification;
         const auto& e = expected.notification;
+        if (a.action_count != e.action_count)
+            return false;
+        for (size_t i = 0; i < a.action_count; ++i) {
+            const auto& action = a.actions[i];
+            const auto& expected_action = e.actions[i];
+            if (action.id != expected_action.id || action.label != expected_action.label
+                || action.running_text != expected_action.running_text
+                || action.success_text != expected_action.success_text
+                || action.requires_confirmation != expected_action.requires_confirmation)
+                return false;
+        }
         return a.id_view() == e.id_view() && a.priority == e.priority && a.source_view() == e.source_view()
             && a.title_view() == e.title_view() && a.text_view() == e.text_view() && a.occurred_at == e.occurred_at;
     }
@@ -120,8 +162,7 @@ bool same(Reply actual, Reply expected) {
 }
 
 void every_server_frame_decodes_as_expected(const std::map<std::string, Golden>& golden) {
-    // The handshake replies. Every other server frame in the file, valid or not, is `other`,
-    // so a frame added later for another feature needs no change here.
+    // Replies the connection currently consumes. Other server frames are ignored.
     const std::map<std::string, Reply> replies = {
         { "b2d paired", { .frame = Frame::paired } },
         { "b2d pairing_pending",
@@ -135,6 +176,9 @@ void every_server_frame_decodes_as_expected(const std::map<std::string, Golden>&
         { "b2d notification", { .frame = Frame::notification, .notification = test_notification() } },
         { "b2d notification_no_priority", { .frame = Frame::notification, .notification = test_notification() } },
         { "b2d notification_full", { .frame = Frame::notification, .notification = full_notification() } },
+        { "b2d notification_approve", { .frame = Frame::notification, .notification = approve_notification() } },
+        { "b2d notification_full_actions",
+            { .frame = Frame::notification, .notification = full_action_notification() } },
     };
     size_t checked = 0;
     for (const auto& [name, frame] : golden) {
@@ -146,11 +190,11 @@ void every_server_frame_decodes_as_expected(const std::map<std::string, Golden>&
             std::fprintf(stderr, "FAIL %s (%s)\n", name.c_str(), frame.kind.c_str());
             assert(false);
         }
-        // A handshake reply must be a valid frame in the file.
+        // A reply the connection consumes must be a valid frame in the file.
         assert(expected == replies.end() || frame.kind == "valid");
         ++checked;
     }
-    // Every handshake reply is still in the file.
+    // Every expected reply is still in the file.
     for (const auto& [name, reply] : replies)
         assert(golden.contains(name));
     assert(checked >= replies.size());

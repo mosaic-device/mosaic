@@ -5,6 +5,7 @@
 #include "pb_encode.h"
 
 #include <algorithm>
+#include <type_traits>
 
 namespace mosaic::features::connection {
 
@@ -69,7 +70,7 @@ size_t encode_receipt(std::string_view id, notifications::Receipt receipt, std::
 Reply decode_reply(std::span<const uint8_t> frame) {
     if (frame.size() > kReceiveLimit)
         return { };
-    // About 1.3 KB, mostly room for a notification; the caller's stack must allow for it.
+    // Holds a full notification and its actions; the caller's stack must allow for it.
     mosaic_device_v1_BackendToDeviceEnvelope envelope = mosaic_device_v1_BackendToDeviceEnvelope_init_zero;
     pb_istream_t stream = pb_istream_from_buffer(frame.data(), frame.size());
     if (!pb_decode(&stream, mosaic_device_v1_BackendToDeviceEnvelope_fields, &envelope))
@@ -102,6 +103,17 @@ Reply decode_reply(std::span<const uint8_t> frame) {
             ? notifications::Priority::high
             : notifications::Priority::normal;
         to.occurred_at = from.occurred_at;
+        static_assert(std::extent_v<decltype(from.actions)> == std::tuple_size_v<decltype(to.actions)>);
+        to.action_count = from.actions_count;
+        for (size_t i = 0; i < to.action_count; ++i) {
+            const auto& action = from.actions[i];
+            auto& decoded = to.actions[i];
+            decoded.id = std::to_array(action.action_id);
+            decoded.label = std::to_array(action.label);
+            decoded.running_text = std::to_array(action.running_text);
+            decoded.success_text = std::to_array(action.success_text);
+            decoded.requires_confirmation = action.requires_confirmation;
+        }
         return reply;
     }
     default:

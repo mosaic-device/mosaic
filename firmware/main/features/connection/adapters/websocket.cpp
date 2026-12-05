@@ -10,6 +10,9 @@
 #include "esp_log.h"
 #include "esp_websocket_client.h"
 #include "freertos/FreeRTOS.h"
+#ifdef MOSAIC_CONNECTION_STACK_TRACE
+#include "freertos/task.h"
+#endif
 
 namespace mosaic::features::connection::adapters::websocket {
 namespace {
@@ -21,7 +24,7 @@ namespace {
     // the whole attempt.
     constexpr int kNetworkTimeoutMs = 10'000;
     // The client's default, plus room for decode_reply in Listener::frame: a decoded envelope
-    // and a Reply each hold a whole notification, about 1.3 KB.
+    // and a Reply each hold a whole notification including its action descriptors.
     constexpr int kTaskStack = 8 * 1'024;
     constexpr TickType_t kSendTimeout = pdMS_TO_TICKS(5'000);
     constexpr TickType_t kCloseTimeout = pdMS_TO_TICKS(1'000);
@@ -70,8 +73,13 @@ namespace {
             return;
         }
         std::copy_n(reinterpret_cast<const uint8_t*>(data.data_ptr), length, frame_buffer.begin() + offset);
-        if (offset + length == total)
+        if (offset + length == total) {
             listener.frame(attempt, std::span<const uint8_t>(frame_buffer.data(), total));
+#ifdef MOSAIC_CONNECTION_STACK_TRACE
+            ESP_LOGI(kTag, "WebSocket task stack watermark after %zu-byte frame: %u bytes", total,
+                static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+#endif
+        }
     }
 
     void on_event(void* arg, esp_event_base_t, int32_t id, void* event_data) {

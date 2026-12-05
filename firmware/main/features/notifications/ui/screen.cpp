@@ -11,6 +11,12 @@
 #include <ctime>
 #include <string>
 
+#ifdef MOSAIC_CONNECTION_STACK_TRACE
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#endif
+
 namespace mosaic::features::notifications {
 namespace {
     namespace components = ui::components;
@@ -122,6 +128,11 @@ namespace {
         lv_obj_t* first = view == Flow::View::detail ? s_detail.back : s_incoming.view;
         lv_group_focus_obj(first);
         lv_obj_scroll_to_y(s_detail.body, 0, LV_ANIM_OFF);
+#ifdef MOSAIC_CONNECTION_STACK_TRACE
+        ESP_LOGI("notification", "UI task stack watermark after %s notification render: %u bytes",
+            view == Flow::View::detail ? "detail" : "incoming",
+            static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+#endif
     }
 
     // Leaves the notification and returns to Home.

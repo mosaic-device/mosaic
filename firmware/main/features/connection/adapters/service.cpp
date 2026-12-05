@@ -29,7 +29,7 @@ namespace mosaic::features::connection::adapters::service {
 namespace {
     constexpr char kTag[] = "connection";
     // Room for NVS writes of the credential and the socket calls, and for an Event, which holds
-    // a whole notification (about 1.3 KB).
+    // a whole notification including its action descriptors.
     constexpr uint32_t kTaskStack = 8 * 1'024;
     constexpr UBaseType_t kTaskPriority = 3;
     constexpr UBaseType_t kQueueLength = 8;
@@ -157,6 +157,10 @@ namespace {
                     return Action::none;
                 if (event.reply.frame == Frame::notification) {
                     receive(event.reply.notification);
+#ifdef MOSAIC_CONNECTION_STACK_TRACE
+                    ESP_LOGI(kTag, "Connection task stack watermark after notification: %u bytes",
+                        static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+#endif
                     return Action::none;
                 }
                 remember(event.reply, now);

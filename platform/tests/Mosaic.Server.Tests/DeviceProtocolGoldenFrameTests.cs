@@ -2,6 +2,7 @@ using System.Text;
 using Google.Protobuf;
 using Google.Protobuf.Reflection;
 using Mosaic.Device.V1;
+using Mosaic.Server.Devices;
 
 namespace Mosaic.Server.Tests;
 
@@ -11,6 +12,7 @@ namespace Mosaic.Server.Tests;
 public sealed class DeviceProtocolGoldenFrameTests
 {
     private static readonly ByteString AuthSecret = ByteString.CopyFrom([.. Enumerable.Range(0, 32).Select(value => (byte)value)]);
+    private const string RequestId = "0123456789abcdef0123456789abcdef";
 
     private static readonly IReadOnlyDictionary<string, IMessage> ValidDeviceFrames = new Dictionary<string, IMessage>
     {
@@ -23,6 +25,8 @@ public sealed class DeviceProtocolGoldenFrameTests
         ["receipt_invalid"] = Receipt(NotificationReceiptStatus.Invalid),
         // A status this build doesn't know is kept, so it re-encodes unchanged.
         ["receipt_unknown_status"] = Receipt((NotificationReceiptStatus)7),
+        ["action_request"] = ActionRequest("n-0001", "approve"),
+        ["action_request_full"] = ActionRequest(new string('N', 63), new string('A', 31)),
     };
 
     private static readonly IReadOnlyDictionary<string, IMessage> ValidServerFrames = new Dictionary<string, IMessage>
@@ -34,22 +38,18 @@ public sealed class DeviceProtocolGoldenFrameTests
         ["rejected_credential_revoked"] = Rejected(ConnectionRejectReason.CredentialRevoked),
         ["rejected_server_busy"] = Rejected(ConnectionRejectReason.ServerBusy),
         ["notification"] = new BackendToDeviceEnvelope { Notification = TestNotification() },
-        ["notification_full"] = new BackendToDeviceEnvelope
-        {
-            Notification = new Notification
-            {
-                Id = new string('I', 63),
-                Priority = NotificationPriority.High,
-                Source = new string('S', 31),
-                Title = string.Concat(Enumerable.Repeat("é", 63)) + "!",
-                Text = new string('T', 1023),
-                OccurredAt = TestOccurredAt,
-            },
-        },
+        ["notification_full"] = new BackendToDeviceEnvelope { Notification = FullNotification() },
         ["notification_no_priority"] = new BackendToDeviceEnvelope
         {
             Notification = TestNotification(NotificationPriority.Unspecified),
         },
+        ["notification_approve"] = ApproveNotification(),
+        ["notification_full_actions"] = FullActionNotification(),
+        ["action_succeeded"] = ActionResult(NotificationActionOutcome.Succeeded),
+        ["action_failed_retryable"] = ActionResult(NotificationActionOutcome.FailedRetryable, "Couldn't reach GitHub"),
+        ["action_failed_final"] = ActionResult(NotificationActionOutcome.FailedFinal, "PR closed"),
+        ["action_outcome_unspecified"] = ActionResult(NotificationActionOutcome.Unspecified),
+        ["action_outcome_unknown"] = ActionResult((NotificationActionOutcome)7),
     };
 
     private static readonly string[] IgnoredFrames = ["d2s unknown_payload", "b2d unknown_payload"];
@@ -66,12 +66,24 @@ public sealed class DeviceProtocolGoldenFrameTests
             ["b2d notification_title_long"] = message =>
                 Encoding.UTF8.GetByteCount(((BackendToDeviceEnvelope)message).Notification.Title)
                     > UsableStringLength(Notification.Descriptor.FindFieldByName("title")),
+            ["b2d notification_actions_too_many"] = message =>
+                ((BackendToDeviceEnvelope)message).Notification.Actions.Count
+                    > Notification.Descriptor.FindFieldByName("actions").GetOptions().GetExtension(NanopbExtensions.Nanopb).MaxCount,
+            ["b2d notification_action_label_long"] = message =>
+                Encoding.UTF8.GetByteCount(((BackendToDeviceEnvelope)message).Notification.Actions[0].Label)
+                    > UsableStringLength(NotificationAction.Descriptor.FindFieldByName("label")),
+            ["d2s action_request_id_long"] = message =>
+                ((DeviceToBackendEnvelope)message).NotificationActionRequest.RequestId.Length
+                    > UsableStringLength(NotificationActionRequest.Descriptor.FindFieldByName("request_id")),
+            ["b2d action_reason_long"] = message =>
+                Encoding.UTF8.GetByteCount(((BackendToDeviceEnvelope)message).NotificationActionResult.Reason)
+                    > UsableStringLength(NotificationActionResult.Descriptor.FindFieldByName("reason")),
         };
 
     private static int AuthSecretLength => MaxSize(DeviceConnect.Descriptor.FindFieldByName("auth_secret"));
 
     private static readonly string[] TruncatedFrames =
-        ["d2s connect_truncated", "b2d pairing_pending_truncated", "b2d notification_truncated"];
+        ["d2s connect_truncated", "b2d pairing_pending_truncated", "b2d notification_truncated", "b2d action_result_truncated"];
 
     // 2026-11-05 18:30 UTC.
     private const long TestOccurredAt = 1793903400;
@@ -129,6 +141,36 @@ public sealed class DeviceProtocolGoldenFrameTests
             var value = (string)field.Accessor.GetValue(notification);
             Assert.Equal(UsableStringLength(field), Encoding.UTF8.GetByteCount(value));
         }
+    }
+
+    [Fact]
+    public void TheFullActionNotificationFillsTheNanopbActionArraysAndPassesServerValidation()
+    {
+        var notification = ((BackendToDeviceEnvelope)Parse(Frames.Value["b2d notification_full_actions"])).Notification;
+        var actions = Notification.Descriptor.FindFieldByName("actions");
+        Assert.Equal(actions.GetOptions().GetExtension(NanopbExtensions.Nanopb).MaxCount, notification.Actions.Count);
+        foreach (var action in notification.Actions)
+        {
+            foreach (var field in NotificationAction.Descriptor.Fields.InFieldNumberOrder()
+                .Where(field => field.FieldType == Google.Protobuf.Reflection.FieldType.String))
+            {
+                Assert.Equal(UsableStringLength(field), Encoding.UTF8.GetByteCount((string)field.Accessor.GetValue(action)));
+            }
+        }
+        Assert.Null(NotificationRules.Check(notification));
+    }
+
+    [Theory]
+    [InlineData("action_succeeded", true)]
+    [InlineData("action_failed_retryable", true)]
+    [InlineData("action_failed_final", true)]
+    [InlineData("action_outcome_unspecified", false)]
+    [InlineData("action_outcome_unknown", false)]
+    [InlineData("action_reason_long", false)]
+    public void OnlyContractCompliantActionResultsMayBeSent(string name, bool valid)
+    {
+        var result = ((BackendToDeviceEnvelope)Parse(Frames.Value[$"b2d {name}"])).NotificationActionResult;
+        Assert.Equal(valid, NotificationRules.Check(result) is null);
     }
 
     [Theory]
@@ -198,6 +240,75 @@ public sealed class DeviceProtocolGoldenFrameTests
         OccurredAt = TestOccurredAt,
     };
 
+    private static Notification FullNotification() => new()
+    {
+        Id = new string('I', 63),
+        Priority = NotificationPriority.High,
+        Source = new string('S', 31),
+        Title = string.Concat(Enumerable.Repeat("é", 63)) + "!",
+        Text = new string('T', 1023),
+        OccurredAt = TestOccurredAt,
+    };
+
+    private static BackendToDeviceEnvelope ApproveNotification() => new()
+    {
+        Notification = new Notification
+        {
+            Id = "n-0001",
+            Priority = NotificationPriority.Normal,
+            Source = "GitHub",
+            Title = "Review requested: Sample",
+            OccurredAt = TestOccurredAt,
+            Actions = { new NotificationAction
+            {
+                ActionId = "approve",
+                Label = "Approve",
+                RequiresConfirmation = true,
+                RunningText = "Approving…",
+                SuccessText = "Approved ✓",
+            } },
+        },
+    };
+
+    private static BackendToDeviceEnvelope FullActionNotification()
+    {
+        var notification = FullNotification();
+        foreach (var id in new[] { 'A', 'B' })
+        {
+            notification.Actions.Add(new NotificationAction
+            {
+                ActionId = new string(id, 31),
+                Label = new string('L', 47),
+                RequiresConfirmation = true,
+                RunningText = string.Concat(Enumerable.Repeat("é", 23)) + "!",
+                SuccessText = new string('S', 47),
+            });
+        }
+        return new BackendToDeviceEnvelope { Notification = notification };
+    }
+
+    private static DeviceToBackendEnvelope ActionRequest(string notificationId, string actionId) => new()
+    {
+        NotificationActionRequest = new NotificationActionRequest
+        {
+            NotificationId = notificationId,
+            ActionId = actionId,
+            RequestId = RequestId,
+        },
+    };
+
+    private static BackendToDeviceEnvelope ActionResult(NotificationActionOutcome outcome, string reason = "") => new()
+    {
+        NotificationActionResult = new NotificationActionResult
+        {
+            NotificationId = "n-0001",
+            ActionId = "approve",
+            RequestId = RequestId,
+            Outcome = outcome,
+            Reason = reason,
+        },
+    };
+
     private static DeviceToBackendEnvelope Receipt(NotificationReceiptStatus status) =>
         new() { NotificationReceipt = new NotificationReceipt { NotificationId = "n-0001", Status = status } };
 
@@ -225,7 +336,7 @@ public sealed class DeviceProtocolGoldenFrameTests
     // Mirrors the generated nanopb _size constants (events.pb.h): the largest message
     // in each direction. The fixed WebSocket frame limits sit above these (Device
     // Connection Protocol, section 1); changing a size means regenerating.
-    private static int MaxFrameBytes(bool fromDevice) => fromDevice ? 69 : 1270;
+    private static int MaxFrameBytes(bool fromDevice) => fromDevice ? 135 : 1640;
 
     private static IReadOnlyDictionary<string, Frame> LoadFrames()
     {

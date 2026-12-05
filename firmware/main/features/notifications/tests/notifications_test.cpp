@@ -50,6 +50,29 @@ void long_text_is_cut_at_a_character() {
     assert(n.source_view() == std::string(31, 'b'));
 }
 
+void action_fields_are_checked_before_storage() {
+    auto n = make("n-1");
+    auto& action = n.actions[0];
+    copy_text(action.id, "approve");
+    copy_text(action.label, "Approve");
+    copy_text(action.running_text, "Approving\xE2\x80\xA6");
+    copy_text(action.success_text, "Approved \xE2\x9C\x93");
+    action.requires_confirmation = true;
+    n.action_count = 1;
+    Inbox inbox;
+    assert(inbox.accept(n) == Receipt::stored);
+    assert(inbox.latest()->actions[0].success_text == action.success_text);
+
+    copy_text(n.id, "n-2");
+    n.actions[1] = action;
+    n.action_count = 2;
+    assert(inbox.accept(n) == Receipt::invalid);
+    copy_text(n.actions[1].id, "other");
+    n.actions[1].running_text = { };
+    assert(inbox.accept(n) == Receipt::invalid);
+    assert(inbox.arrivals() == 1);
+}
+
 void the_inbox_keeps_new_ones_and_spots_resends() {
     Inbox inbox;
     assert(!inbox.latest() && inbox.arrivals() == 0);
@@ -134,6 +157,7 @@ void the_newest_replaces_what_is_open() {
 int main() {
     the_field_rules();
     long_text_is_cut_at_a_character();
+    action_fields_are_checked_before_storage();
     the_inbox_keeps_new_ones_and_spots_resends();
     a_full_inbox_forgets_the_oldest();
     the_store_shares_the_newest();
