@@ -26,6 +26,8 @@ builder.Services.AddSingleton<DeviceConnections>();
 builder.Services.AddSingleton<HandshakeBudget>();
 builder.Services.AddSingleton<DevicePairing>();
 builder.Services.AddSingleton<NotificationDelivery>();
+builder.Services.AddSingleton<NotificationQueue>();
+builder.Services.AddHostedService(services => services.GetRequiredService<NotificationQueue>());
 builder.Services.AddDeviceApi();
 builder.Services.AddSingleton<DeviceConnectionHandler>();
 var app = builder.Build();

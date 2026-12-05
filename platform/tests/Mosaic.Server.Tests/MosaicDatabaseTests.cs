@@ -25,11 +25,11 @@ public sealed class MosaicDatabaseTests : IDisposable
 
         var applied = database.Migrate();
 
-        Assert.Equal([1, 2, 3], applied);
+        Assert.Equal([1, 2, 3, 4], applied);
         Assert.True(File.Exists(DatabasePath));
         using var connection = database.OpenConnection();
         Assert.Equal(
-            ["admin", "devices", "schema_migrations", "sessions", "settings"],
+            ["admin", "devices", "pending_notifications", "schema_migrations", "sessions", "settings", "sqlite_sequence"],
             Strings(connection, "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name"));
         Assert.Equal(
             ["id", "username", "password_hash", "created_at", "updated_at"],
@@ -44,7 +44,7 @@ public sealed class MosaicDatabaseTests : IDisposable
             ["id", "secret_hash", "paired_at", "revoked_at"],
             Strings(connection, "SELECT name FROM pragma_table_info('devices')"));
         Assert.Equal(
-            ["1:initial_admin_and_settings", "2:admin_sessions", "3:devices"],
+            ["1:initial_admin_and_settings", "2:admin_sessions", "3:devices", "4:pending_notifications"],
             Strings(connection, "SELECT version || ':' || name FROM schema_migrations ORDER BY version"));
     }
 
@@ -73,7 +73,7 @@ public sealed class MosaicDatabaseTests : IDisposable
         Assert.Empty(new MosaicDatabase(DatabasePath).Migrate());
 
         using var connection = database.OpenConnection();
-        Assert.Equal(3L, Scalar(connection, "SELECT COUNT(*) FROM schema_migrations"));
+        Assert.Equal((long)MosaicDatabase.LatestVersion, Scalar(connection, "SELECT COUNT(*) FROM schema_migrations"));
     }
 
     [Fact]

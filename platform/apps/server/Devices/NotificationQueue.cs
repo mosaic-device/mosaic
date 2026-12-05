@@ -1,0 +1,193 @@
+using System.Threading.Channels;
+using Microsoft.Data.Sqlite;
+using Mosaic.Server.Data;
+
+namespace Mosaic.Server.Devices;
+
+/// <summary>Persists integration notifications and drains each paired device in enqueue order.</summary>
+public sealed partial class NotificationQueue(
+    MosaicDatabase database, NotificationDelivery sender, TimeProvider time,
+    IHostApplicationLifetime lifetime, ILogger<NotificationQueue> logger) : IHostedService
+{
+    private readonly PendingNotifications _pending = new(database, time);
+    private readonly Lock _workersLock = new();
+    private readonly Lock _dispatchLock = new();
+    private readonly Dictionary<long, Worker> _workers = [];
+
+    Task IHostedService.StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    async Task IHostedService.StopAsync(CancellationToken cancellationToken)
+    {
+        Task[] active;
+        lock (_workersLock)
+        {
+            active = _workers.Values.Select(worker => worker.Completion).ToArray();
+        }
+        // ApplicationStopping has already released workers waiting for a wake or receipt.
+        // Wait for any SQLite operation in progress to close its connection before shutdown.
+        await Task.WhenAll(active).WaitAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Accepts a batch atomically. Producers must keep their event checkpoint unchanged on a
+    /// capacity failure. The same event must keep its IDs when the producer retries the batch.
+    /// </summary>
+    public NotificationEnqueueResult Enqueue(
+        string integrationKey, DateTimeOffset expiresAt, IReadOnlyList<NotificationTarget> targets)
+    {
+        var (result, devices) = _pending.Enqueue(integrationKey, expiresAt, targets);
+        lock (_workersLock)
+        {
+            foreach (var deviceId in devices)
+            {
+                if (_workers.TryGetValue(deviceId, out var worker))
+                {
+                    worker.Wake.Writer.TryWrite(0);
+                }
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Drops a producer's undelivered rows. Stop its enqueue work before calling. A frame
+    /// already handed to the sender can still finish its attempt.
+    /// </summary>
+    public int Purge(string integrationKey)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(integrationKey);
+        lock (_dispatchLock)
+        {
+            return _pending.Purge(integrationKey);
+        }
+    }
+
+    internal void Paired(long deviceId, DeviceConnection session)
+    {
+        lock (_workersLock)
+        {
+            if (lifetime.ApplicationStopping.IsCancellationRequested || !session.IsReady)
+            {
+                return;
+            }
+            if (!_workers.TryGetValue(deviceId, out var worker))
+            {
+                worker = new Worker();
+                _workers.Add(deviceId, worker);
+                worker.Completion = Task.Run(() => RunAsync(deviceId, worker));
+            }
+            worker.Session = session;
+            worker.Wake.Writer.TryWrite(0);
+        }
+    }
+
+    internal void Disconnected(long deviceId, DeviceConnection session)
+    {
+        lock (_workersLock)
+        {
+            if (_workers.TryGetValue(deviceId, out var worker) && ReferenceEquals(worker.Session, session))
+            {
+                worker.Session = null;
+                worker.Wake.Writer.TryWrite(0);
+            }
+        }
+    }
+
+    private async Task RunAsync(long deviceId, Worker worker)
+    {
+        var stopping = lifetime.ApplicationStopping;
+        DeviceConnection? last = null;
+        long cursor = 0;
+        long? retire = null;
+        try
+        {
+            while (true)
+            {
+                try
+                {
+                    // Finish committing an acknowledged attempt before allowing the replacement
+                    // session to see the same row. Retry SQLite errors without another wire send.
+                    if (retire is { } sequence)
+                    {
+                        _pending.Remove(sequence);
+                        retire = null;
+                    }
+
+                    stopping.ThrowIfCancellationRequested();
+                    DeviceConnection? session;
+                    lock (_workersLock)
+                    {
+                        session = worker.Session;
+                        if (session is null)
+                        {
+                            _workers.Remove(deviceId);
+                            return;
+                        }
+                    }
+                    if (!ReferenceEquals(last, session))
+                    {
+                        last = session;
+                        cursor = 0;
+                    }
+
+                    PendingNotification? pending;
+                    DeliveryStart? attempt;
+                    lock (_dispatchLock)
+                    {
+                        pending = _pending.Next(deviceId, cursor);
+                        attempt = pending is null ? null : sender.Start(deviceId, session, pending.Notification);
+                    }
+
+                    if (attempt is null || attempt.Kind == DeliveryStartKind.Offline)
+                    {
+                        await worker.Wake.Reader.ReadAsync(stopping);
+                        continue;
+                    }
+                    if (attempt.Kind == DeliveryStartKind.Busy)
+                    {
+                        await attempt.WaitForAvailable!.WaitAsync(stopping);
+                        continue;
+                    }
+
+                    var outcome = await attempt.Outcome!.WaitAsync(stopping);
+                    // A late receipt has no attempt number. Never start this ID again on the
+                    // same socket after NoAnswer, but allow later rows through.
+                    cursor = pending!.Sequence;
+                    if (outcome is NotificationOutcome.Delivered or NotificationOutcome.Rejected)
+                    {
+                        retire = cursor;
+                    }
+                }
+                catch (SqliteException ex)
+                {
+                    LogStorageError(deviceId, ex);
+                    await Task.Delay(TimeSpan.FromSeconds(1), time, stopping);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            lock (_workersLock)
+            {
+                if (_workers.TryGetValue(deviceId, out var active) && ReferenceEquals(active, worker))
+                {
+                    _workers.Remove(deviceId);
+                }
+            }
+        }
+    }
+
+    private sealed class Worker
+    {
+        // A wake means reread committed state. Extra wakes can share the same slot.
+        internal Channel<byte> Wake { get; } = Channel.CreateBounded<byte>(1);
+        internal Task Completion { get; set; } = Task.CompletedTask;
+        internal DeviceConnection? Session { get; set; }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Cannot drain pending notifications for device {DeviceId}; retrying storage")]
+    private partial void LogStorageError(long deviceId, Exception exception);
+}

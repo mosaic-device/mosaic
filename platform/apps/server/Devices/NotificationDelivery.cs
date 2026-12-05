@@ -26,6 +26,7 @@ public enum NotificationOutcome
 public sealed class Delivery
 {
     private readonly TaskCompletionSource<NotificationOutcome> _outcome = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TimeProvider _time;
     private readonly long _started;
     private int _taken;
@@ -49,6 +50,9 @@ public sealed class Delivery
     internal TimeSpan TimeLeft => NotificationDelivery.ReceiptTimeout - _time.GetElapsedTime(_started);
 
     internal Task<NotificationOutcome> Outcome => _outcome.Task;
+    internal Task Released => _released.Task;
+
+    internal void MarkReleased() => _released.TrySetResult();
 
     /// <summary>Whether the connection's loop has taken it for sending.</summary>
     internal bool IsTaken => Volatile.Read(ref _taken) != 0;
@@ -79,7 +83,10 @@ public enum DeliveryStartKind
 /// started, and completes once the device is free for the next notification.
 /// <see cref="RetryAfterSeconds"/> is the whole seconds left on the waiting one when busy.
 /// </summary>
-public sealed record DeliveryStart(DeliveryStartKind Kind, Task<NotificationOutcome>? Outcome = null, int RetryAfterSeconds = 0);
+public sealed record DeliveryStart(DeliveryStartKind Kind, Task<NotificationOutcome>? Outcome = null, int RetryAfterSeconds = 0)
+{
+    internal Task? WaitForAvailable { get; init; }
+}
 
 /// <summary>
 /// Sends notifications to devices and learns whether they arrived (Notification Delivery Protocol).
@@ -106,6 +113,13 @@ public sealed partial class NotificationDelivery(DeviceConnections connections, 
     /// </summary>
     /// <exception cref="ArgumentException">The notification breaks a field rule (<see cref="NotificationRules"/>).</exception>
     public DeliveryStart Start(long deviceId, byte[] secretHash, Notification notification)
+        => Start(deviceId, notification, secretHash, null);
+
+    // The queue pins its attempt to the paired session that triggered the drain.
+    internal DeliveryStart Start(long deviceId, DeviceConnection session, Notification notification)
+        => Start(deviceId, notification, null, session);
+
+    private DeliveryStart Start(long deviceId, Notification notification, byte[]? secretHash, DeviceConnection? connection)
     {
         // Checked, sent and matched as it is now: a caller changing its object later can't
         // slip past the rules or break the receipt match.
@@ -116,17 +130,22 @@ public sealed partial class NotificationDelivery(DeviceConnections connections, 
         }
 
         Delivery delivery;
-        DeviceConnection? connection;
         lock (_lock)
         {
             if (_inFlight.TryGetValue(deviceId, out var waiting))
             {
                 var left = (int)Math.Ceiling(waiting.TimeLeft.TotalSeconds);
-                return new DeliveryStart(DeliveryStartKind.Busy, RetryAfterSeconds: Math.Clamp(left, 1, (int)ReceiptTimeout.TotalSeconds));
+                return new DeliveryStart(DeliveryStartKind.Busy, RetryAfterSeconds: Math.Clamp(left, 1, (int)ReceiptTimeout.TotalSeconds))
+                {
+                    WaitForAvailable = waiting.Released,
+                };
             }
 
             delivery = new Delivery(deviceId, notification, time);
-            connection = connections.Find(secretHash);
+            if (secretHash is not null)
+            {
+                connection = connections.Find(secretHash);
+            }
             if (connection is null || !connection.TryDeliver(delivery))
             {
                 return new DeliveryStart(DeliveryStartKind.Offline);
@@ -161,6 +180,7 @@ public sealed partial class NotificationDelivery(DeviceConnections connections, 
                 _inFlight.Remove(delivery.DeviceId);
             }
         }
+        delivery.MarkReleased();
 
         var outcome = await delivery.Outcome;
         if (outcome == NotificationOutcome.Rejected)

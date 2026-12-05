@@ -43,6 +43,28 @@ public sealed class MosaicDatabase
                 revoked_at TEXT
             ) STRICT;
             """),
+        new(4, "pending_notifications", """
+            CREATE TABLE pending_notifications (
+                sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+                notification_id TEXT NOT NULL,
+                integration_key TEXT NOT NULL,
+                expires_at INTEGER NOT NULL,
+                payload BLOB NOT NULL,
+                UNIQUE (device_id, notification_id)
+            ) STRICT;
+
+            CREATE INDEX pending_notifications_device_order ON pending_notifications (device_id, sequence);
+            CREATE INDEX pending_notifications_integration ON pending_notifications (integration_key);
+            CREATE INDEX pending_notifications_expiry ON pending_notifications (expires_at);
+
+            CREATE TRIGGER drop_revoked_device_notifications
+            AFTER UPDATE OF revoked_at ON devices
+            WHEN NEW.revoked_at IS NOT NULL
+            BEGIN
+                DELETE FROM pending_notifications WHERE device_id = NEW.id;
+            END;
+            """),
     ];
 
     /// <summary>How long a statement waits for another connection's lock unless told otherwise.</summary>
