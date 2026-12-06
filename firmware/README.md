@@ -45,20 +45,31 @@ The terminal is the device's debug console. It accepts the [debug triggers](#deb
 
 ## Build and flash
 
-Activate ESP-IDF in your terminal first (see [setup](../docs/setup.md#esp-idf)). Connect the board by USB, then:
+Activate ESP-IDF in your terminal first (see [setup](../docs/setup.md#esp-idf)). Connect the board by USB, then use the commands for its [chip revision](#chip-revisions):
 
 ```sh
+# ESP32-P4 below v3.0, such as v1.3
 pnpm fw:build
 pnpm fw:flash monitor
+
+# ESP32-P4 v3.0 and above, such as v3.2
+pnpm fw:v3 build
+pnpm fw:v3 flash monitor
 ```
 
-Press Ctrl+] to leave the monitor. `fw:build` uses `firmware/build` and `firmware/sdkconfig`. Values already in `firmware/sdkconfig` override `sdkconfig.defaults`, so after changing the defaults, build in a fresh directory or delete `firmware/sdkconfig`.
+Press Ctrl+] to leave the monitor. `fw:build` uses `firmware/build` and `firmware/sdkconfig`; `fw:v3` uses `firmware/build/chip-v3` and its own `sdkconfig` there, so the two never change each other's settings. Values already in an `sdkconfig` override `sdkconfig.defaults`, so after changing the defaults, build in a fresh directory or delete that `sdkconfig`.
+
+### Chip revisions
+
+ESP-IDF can't build one image for both ESP32-P4 revision ranges: firmware for revisions below v3.0 never runs on v3.0 and above, and the other way round. The `MOSAIC_CHIP_REVISION` CMake option picks the range: `v1` (the default) for revisions below v3.0, `v3` for v3.0 and above. It adds `sdkconfig.defaults.chip-v1` or `sdkconfig.defaults.chip-v3` to `sdkconfig.defaults`. [Setup](../docs/setup.md#find-your-boards-chip-revision) shows how to read a board's revision.
+
+A build directory keeps the revision its `sdkconfig` was made for. Asking it for the other one stops the build with an error; use a separate build directory and `sdkconfig` instead. Flashing the wrong one isn't harmful: the bootloader refuses the image and logs the revision it requires.
 
 Always build through `scripts/firmware.py` (or the `pnpm fw:*` scripts), never raw `idf.py`. The component manager writes machine-specific paths into `dependencies.lock`; the wrapper swaps in your local path while IDF runs and restores the committed placeholder afterwards. It always runs IDF from `firmware/`, so paths you pass are relative to `firmware/`. Only one wrapper command can run at a time. If one was killed, check `firmware/dependencies.lock` for a local path, put the `${MOSAIC_FIRMWARE_DIR}` placeholder back without discarding real dependency updates, and delete `firmware/.mosaic-idf.lock`.
 
 ### Build variants
 
-Development builds turn on `MOSAIC_*` options. Give each one its own build directory and `sdkconfig` so it never changes your normal build:
+Development builds turn on `MOSAIC_*` options. Give each one its own build directory and `sdkconfig` so it never changes your normal build. On a v3 board, add `-D MOSAIC_CHIP_REVISION=v3` to the build command:
 
 ```sh
 python3 scripts/firmware.py -B build/<name> -D SDKCONFIG=build/<name>/sdkconfig -D <OPTION>=ON build

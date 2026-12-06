@@ -284,7 +284,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.firmware != 'false' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     container:
       # Official espressif/idf:v5.5.4, pinned to its multi-platform image digest.
       image: espressif/idf@sha256:b9f2d6ea1c19e0c9f7959bdb74a9e3c775642f9d0f3b841937c5fa3363db892b
@@ -296,22 +296,32 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      - name: Build ESP32-P4 firmware
+      - name: Install the component manager
         run: |
           source /opt/esp/idf/export.sh
           python -m pip install idf-component-manager==2.5.2
           idf.py --version
           node --version
-          python3 scripts/firmware.py -B build/ci -D SDKCONFIG=build/ci/sdkconfig build
-      - name: Check normal firmware has no debug triggers
-        # MOSAIC_DEBUG_TRIGGERS defaults OFF; its code must not reach the default image.
+      # ESP-IDF can't build one image for both P4 revision ranges, so each gets its own build.
+      - name: Build ESP32-P4 firmware for revisions below v3
         run: |
           source /opt/esp/idf/export.sh
-          riscv32-esp-elf-nm -C firmware/build/ci/device_firmware.elf > firmware/build/ci/symbols.txt
-          if grep -E 'debug_triggers::|esp_console_new_repl' firmware/build/ci/symbols.txt; then
-            echo "Debug trigger code found in the normal firmware image" >&2
-            exit 1
-          fi
+          python3 scripts/firmware.py -B build/ci-v1 -D SDKCONFIG=build/ci-v1/sdkconfig -D MOSAIC_CHIP_REVISION=v1 build
+      - name: Build ESP32-P4 firmware for revisions v3 and above
+        run: |
+          source /opt/esp/idf/export.sh
+          python3 scripts/firmware.py -B build/ci-v3 -D SDKCONFIG=build/ci-v3/sdkconfig -D MOSAIC_CHIP_REVISION=v3 build
+      - name: Check normal firmware has no debug triggers
+        # MOSAIC_DEBUG_TRIGGERS defaults OFF; its code must not reach the default images.
+        run: |
+          source /opt/esp/idf/export.sh
+          for build in ci-v1 ci-v3; do
+            riscv32-esp-elf-nm -C "firmware/build/$build/device_firmware.elf" > "firmware/build/$build/symbols.txt"
+            if grep -E 'debug_triggers::|esp_console_new_repl' "firmware/build/$build/symbols.txt"; then
+              echo "Debug trigger code found in the $build firmware image" >&2
+              exit 1
+            fi
+          done
       - name: Check dependency lock stayed pinned and portable
         run: git --no-pager diff --exit-code -- firmware/dependencies.lock
 
