@@ -65,6 +65,29 @@ namespace {
         drivers::encoder::set_group(s_containers[active].group);
         s_shown = active;
     }
+    // Home, Settings or the notification screen; null for provisioning's screens.
+    const Page* page(Screen screen) {
+        switch (screen) {
+        case Screen::home:
+            return &s_screens.home;
+        case Screen::settings:
+            return &s_screens.settings;
+        case Screen::notification:
+            return &s_screens.notification;
+        case Screen::boot:
+        case Screen::setup:
+            break;
+        }
+        return nullptr;
+    }
+    // The active screen's own Back, or else the screen map's.
+    void go_back() {
+        const Page* active = page(s_navigator.active());
+        if (active && active->back)
+            active->back(active->context);
+        else
+            s_navigator.back();
+    }
     void follow_conditions() {
         Conditions conditions = s_screens.conditions(s_screens.conditions_context);
         if (s_setup_forced && conditions.setup)
@@ -118,7 +141,7 @@ namespace {
             if (group && lv_group_get_editing(group))
                 lv_group_set_editing(group, false);
             else
-                s_navigator.back();
+                go_back();
         }
         show_active();
         if (s_shown < kSlots)

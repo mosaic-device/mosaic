@@ -10,6 +10,9 @@ struct Page {
     bool (*create)(lv_obj_t* container, void* context) = nullptr;
     // Every UI tick, visible or not, so the screen can follow its feature's state. Optional.
     void (*update)(void* context) = nullptr;
+    // The encoder's Back while this screen is in front, in place of the screen map's Back.
+    // Optional.
+    void (*back)(void* context) = nullptr;
     void* context = nullptr;
 };
 struct Screens {

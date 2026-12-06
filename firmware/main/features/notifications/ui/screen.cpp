@@ -154,7 +154,7 @@ namespace {
         const bool in_front = navigation::active() == navigation::Screen::notification;
         if (s_flow.finish(lv_tick_get(), next)) {
             render();
-            // Left another way, such as Back: open again for the next one.
+            // Left another way, such as setup taking over: open again for the next one.
             s_opened = in_front || navigation::open(navigation::Screen::notification);
             return;
         }
@@ -167,6 +167,13 @@ namespace {
     }
     void on_close(components::Request, void*) {
         finish();
+    }
+    // The encoder's Back does what the Back and Not now buttons do.
+    void on_back(void*) {
+        if (s_flow.view() != Flow::View::none)
+            finish();
+        else
+            navigation::back();
     }
 
     void create_incoming(lv_obj_t* container) {
@@ -260,7 +267,7 @@ namespace {
         if (!events::paired() && store::waiting() > 0)
             store::clear_waiting();
         if (s_flow.view() != Flow::View::none && navigation::active() != navigation::Screen::notification) {
-            // Left another way, such as Back or setup taking over; or still waiting to open,
+            // Left another way, such as setup taking over; or still waiting to open,
             // which works once Home or Settings shows.
             if (s_opened)
                 finish();
@@ -292,6 +299,6 @@ namespace {
 } // namespace
 
 ui::navigation::Page page() {
-    return { .create = create, .update = update, .context = nullptr };
+    return { .create = create, .update = update, .back = on_back, .context = nullptr };
 }
 } // namespace mosaic::features::notifications
