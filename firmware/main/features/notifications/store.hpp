@@ -10,9 +10,11 @@
 // screens, which show the waiting ones in turn. Any task.
 namespace mosaic::features::notifications::store {
 
-// Checks and keeps a notification; see Inbox::accept(). The caller confirms it to the server
-// and then announces a stored one with events::post_notification().
-Receipt accept(const Notification& notification);
+// Checks and keeps a notification; see Inbox::accept(). `first` says whether a stored one
+// arrived with none showing or waiting, so it starts a new run rather than joining one. The
+// caller confirms it to the server and then announces a stored one with
+// events::post_notification(first).
+Receipt accept(const Notification& notification, bool& first);
 
 // How many are waiting their turn; see Inbox::waiting().
 size_t waiting();

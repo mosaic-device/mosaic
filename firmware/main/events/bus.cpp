@@ -80,14 +80,14 @@ esp_err_t set_status(Status status) {
     return err;
 }
 
-esp_err_t post_notification() {
+esp_err_t post_notification(bool first) {
     const esp_event_loop_handle_t target = loop.load();
     if (target == nullptr)
         return ESP_ERR_INVALID_STATE;
     const esp_err_t err
-        = esp_event_post_to(target, MOSAIC_EVENT, MOSAIC_EVENT_NOTIFICATION_RECEIVED, nullptr, 0, kPostWait);
+        = esp_event_post_to(target, MOSAIC_EVENT, MOSAIC_EVENT_NOTIFICATION_RECEIVED, &first, sizeof(first), kPostWait);
     if (err == ESP_OK)
-        ESP_LOGI(kTag, "Notification");
+        ESP_LOGI(kTag, "Notification%s", first ? "" : " (joins others)");
     else
         ESP_LOGE(kTag, "Notification not posted: %s", esp_err_to_name(err));
     return err;

@@ -32,8 +32,9 @@ namespace {
         events::Status status;
         esp_err_t err;
         if (argc == 2 && std::strcmp(argv[1], "notification") == 0) {
-            notifications::store::accept(sample());
-            err = events::post_notification();
+            bool first = false;
+            notifications::store::accept(sample(), first);
+            err = events::post_notification(first);
         } else if (argc == 2 && events::parse(argv[1], status)) {
             err = events::set_status(status);
         } else {

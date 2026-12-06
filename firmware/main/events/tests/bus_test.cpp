@@ -13,6 +13,7 @@ namespace {
 struct Recorder {
     std::vector<Status> statuses;
     int notifications = 0;
+    int first = 0;
     bool status_matched_data = true;
 };
 
@@ -24,8 +25,9 @@ void on_event(void* arg, esp_event_base_t base, int32_t id, void* data) {
         recorder->statuses.push_back(posted);
         recorder->status_matched_data &= status() == posted;
     } else {
-        assert(id == MOSAIC_EVENT_NOTIFICATION_RECEIVED && data == nullptr);
+        assert(id == MOSAIC_EVENT_NOTIFICATION_RECEIVED && data != nullptr);
         ++recorder->notifications;
+        recorder->first += *static_cast<bool*>(data) ? 1 : 0;
     }
 }
 } // namespace
@@ -36,7 +38,7 @@ int main() {
     // Nothing works before the loop exists.
     assert(subscribe(ESP_EVENT_ANY_ID, on_event, &all, nullptr) == ESP_ERR_INVALID_STATE);
     assert(set_status(Status::connected) == ESP_ERR_INVALID_STATE);
-    assert(post_notification() == ESP_ERR_INVALID_STATE);
+    assert(post_notification(true) == ESP_ERR_INVALID_STATE);
     assert(status() == Status::disconnected && fake_posts == 0);
 
     // A saved pairing holds before anything is posted; a status that unpairs clears it.
@@ -89,7 +91,7 @@ int main() {
     fake_post_result = ESP_ERR_TIMEOUT;
     assert(set_status(Status::error) == ESP_ERR_TIMEOUT);
     assert(status() == Status::connected && paired());
-    assert(post_notification() == ESP_ERR_TIMEOUT);
+    assert(post_notification(true) == ESP_ERR_TIMEOUT);
     fake_post_result = ESP_OK;
     assert(set_status(Status::error) == ESP_OK);
     assert(all.statuses.back() == Status::error && status() == Status::error);
@@ -97,8 +99,9 @@ int main() {
     assert(paired());
     assert(set_status(Status::disconnected) == ESP_OK && !paired());
 
-    // Every notification is posted.
+    // Every notification is posted, saying whether it was the first.
     for (int i = 0; i < 3; ++i)
-        assert(post_notification() == ESP_OK);
+        assert(post_notification(i == 0) == ESP_OK);
     assert(all.notifications == 3 && notifications.notifications == 3);
+    assert(all.first == 1 && notifications.first == 1);
 }

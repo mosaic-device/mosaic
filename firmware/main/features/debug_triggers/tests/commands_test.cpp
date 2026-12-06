@@ -18,6 +18,7 @@ using mosaic::features::debug_triggers::execute;
 namespace {
 std::optional<events::Status> posted_status;
 int notifications = 0;
+int first_notifications = 0;
 esp_err_t post_result = ESP_OK;
 settings::Settings saved;
 int saves = 0;
@@ -29,6 +30,7 @@ int run(const char* line) {
 void reset() {
     posted_status.reset();
     notifications = 0;
+    first_notifications = 0;
     post_result = ESP_OK;
     saved = { };
     saves = 0;
@@ -40,8 +42,9 @@ esp_err_t set_status(Status status) {
     posted_status = status;
     return post_result;
 }
-esp_err_t post_notification() {
+esp_err_t post_notification(bool first) {
     ++notifications;
+    first_notifications += first ? 1 : 0;
     return post_result;
 }
 }
@@ -67,7 +70,9 @@ int main() {
         uint32_t arrivals = 0;
         assert(stored::store::latest(shown, arrivals) && arrivals == 1);
         assert(shown.title_view() == "Sample notification" && shown.id_view() == "debug-1");
-        assert(run("trigger notification") == 0 && notifications == 2);
+        assert(first_notifications == 1);
+        // The second joins the first, which is still waiting.
+        assert(run("trigger notification") == 0 && notifications == 2 && first_notifications == 1);
         assert(stored::store::latest(shown, arrivals) && arrivals == 2);
     }
     assert(run("  trigger\tconnected\r\n") == 0 && posted_status == events::Status::connected);

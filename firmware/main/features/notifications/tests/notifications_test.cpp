@@ -177,8 +177,9 @@ void the_store_shares_the_waiting_list() {
     // The store is shared with the test before this one.
     store::clear_waiting();
     assert(store::waiting() == 0 && !store::take(out));
-    store::accept(make("w-1"));
-    store::accept(make("w-2"));
+    bool first = false;
+    store::accept(make("w-1"), first);
+    store::accept(make("w-2"), first);
     assert(store::waiting() == 2 && store::take(out) && out.id_view() == "w-1");
     assert(store::waiting() == 1 && store::pending());
     store::clear_waiting();
@@ -190,9 +191,30 @@ void the_store_shares_the_newest() {
     Notification out;
     uint32_t arrivals = 99;
     assert(!store::latest(out, arrivals) && arrivals == 0);
-    assert(store::accept(make("s-1")) == Receipt::stored);
-    assert(store::accept(make("s-1")) == Receipt::duplicate);
+    bool first = false;
+    assert(store::accept(make("s-1"), first) == Receipt::stored);
+    assert(store::accept(make("s-1"), first) == Receipt::duplicate);
     assert(store::latest(out, arrivals) && arrivals == 1 && out.id_view() == "s-1");
+}
+
+void only_the_first_of_a_run_is_first() {
+    Notification out;
+    bool first = false;
+    // Nothing showing or waiting: it starts a run.
+    assert(store::accept(make("r-1"), first) == Receipt::stored && first);
+    // Others join it while it waits, and while it shows.
+    assert(store::accept(make("r-2"), first) == Receipt::stored && !first);
+    store::take(out);
+    store::take(out);
+    assert(store::accept(make("r-3"), first) == Receipt::stored && !first);
+    // A resend or an invalid one is never first.
+    store::take(out);
+    store::take(out);
+    assert(!store::pending());
+    assert(store::accept(make("r-3"), first) == Receipt::duplicate && !first);
+    assert(store::accept(make(""), first) == Receipt::invalid && !first);
+    // Once every one is done, the next starts a new run.
+    assert(store::accept(make("r-4"), first) == Receipt::stored && first);
 }
 
 void incoming_then_detail_or_dismissed() {
@@ -257,6 +279,7 @@ int main() {
     unpairing_clears_the_waiting_list();
     the_store_shares_the_newest();
     the_store_shares_the_waiting_list();
+    only_the_first_of_a_run_is_first();
     incoming_then_detail_or_dismissed();
     an_untouched_notification_times_out();
     new_ones_wait_until_the_open_one_is_done();

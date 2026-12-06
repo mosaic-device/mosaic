@@ -23,8 +23,13 @@ private:
     events::Status previous_ = events::Status::disconnected;
     bool connected_before_ = false;
 };
-// The cue for each new notification.
-constexpr Cue kNotificationCue = Cue::notification;
+// The cue for a new notification: only one that arrives with none showing or waiting
+// chimes, so a burst chimes once.
+constexpr std::optional<Cue> notification_cue(bool first) {
+    if (!first)
+        return std::nullopt;
+    return Cue::notification;
+}
 
 // Speaker output as a percentage of the codec's range. Device settings store the
 // owner's choice; this is the first-boot default.
