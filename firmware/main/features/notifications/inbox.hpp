@@ -4,7 +4,6 @@
 
 #include <array>
 #include <cstddef>
-#include <cstdint>
 
 namespace mosaic::features::notifications {
 
@@ -32,12 +31,6 @@ public:
     // Nothing waits any more, such as when the device is unpaired. They are still known, so a
     // resend is still a duplicate.
     void clear_waiting();
-    // The newest notification, or null when none has arrived.
-    const Notification* latest() const;
-    // Counts every notification stored, so a reader can tell a new one arrived.
-    uint32_t arrivals() const {
-        return arrivals_;
-    }
 
 private:
     bool holds(std::string_view id) const;
@@ -51,7 +44,6 @@ private:
     size_t count_ = 0;
     // Where the next one goes; the newest is just before it.
     size_t next_ = 0;
-    uint32_t arrivals_ = 0;
     bool showing_ = false;
 };
 

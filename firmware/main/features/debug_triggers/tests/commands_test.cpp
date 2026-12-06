@@ -67,13 +67,13 @@ int main() {
     // A sample is stored first, so the screen has something to show; each is new.
     {
         stored::Notification shown;
-        uint32_t arrivals = 0;
-        assert(stored::store::latest(shown, arrivals) && arrivals == 1);
-        assert(shown.title_view() == "Sample notification" && shown.id_view() == "debug-1");
-        assert(first_notifications == 1);
+        assert(stored::store::waiting() == 1 && first_notifications == 1);
         // The second joins the first, which is still waiting.
         assert(run("trigger notification") == 0 && notifications == 2 && first_notifications == 1);
-        assert(stored::store::latest(shown, arrivals) && arrivals == 2);
+        assert(stored::store::take(shown) && shown.title_view() == "Sample notification");
+        assert(shown.id_view() == "debug-1");
+        assert(stored::store::take(shown) && shown.id_view() == "debug-2");
+        assert(!stored::store::take(shown));
     }
     assert(run("  trigger\tconnected\r\n") == 0 && posted_status == events::Status::connected);
     assert(run("trigger error") == 0 && posted_status == events::Status::error);

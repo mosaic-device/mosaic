@@ -61,7 +61,6 @@ void action_fields_are_checked_before_storage() {
     n.action_count = 1;
     Inbox inbox;
     assert(inbox.accept(n) == Receipt::stored);
-    assert(inbox.latest()->actions[0].success_text == action.success_text);
 
     copy_text(n.id, "n-2");
     n.actions[1] = action;
@@ -70,22 +69,20 @@ void action_fields_are_checked_before_storage() {
     copy_text(n.actions[1].id, "other");
     n.actions[1].running_text = { };
     assert(inbox.accept(n) == Receipt::invalid);
-    assert(inbox.arrivals() == 1);
+    assert(inbox.waiting() == 1 && inbox.take()->actions[0].success_text == action.success_text);
 }
 
 void the_inbox_keeps_new_ones_and_spots_resends() {
     Inbox inbox;
-    assert(!inbox.latest() && inbox.arrivals() == 0);
-    assert(inbox.accept(make("n-1")) == Receipt::stored);
-    assert(inbox.latest()->id_view() == "n-1" && inbox.arrivals() == 1);
+    assert(inbox.waiting() == 0);
+    assert(inbox.accept(make("n-1")) == Receipt::stored && inbox.waiting() == 1);
     // A resend after a reconnect changes nothing.
-    assert(inbox.accept(make("n-1", "Changed")) == Receipt::duplicate);
-    assert(inbox.latest()->title_view() == "Build failed on main" && inbox.arrivals() == 1);
+    assert(inbox.accept(make("n-1", "Changed")) == Receipt::duplicate && inbox.waiting() == 1);
     // Invalid ones are never kept.
-    assert(inbox.accept(make("")) == Receipt::invalid);
-    assert(inbox.arrivals() == 1);
-    assert(inbox.accept(make("n-2")) == Receipt::stored);
-    assert(inbox.latest()->id_view() == "n-2" && inbox.arrivals() == 2);
+    assert(inbox.accept(make("")) == Receipt::invalid && inbox.waiting() == 1);
+    assert(inbox.accept(make("n-2")) == Receipt::stored && inbox.waiting() == 2);
+    assert(inbox.take()->title_view() == "Build failed on main");
+    assert(inbox.take()->id_view() == "n-2");
 }
 
 void a_full_inbox_forgets_the_oldest() {
@@ -97,7 +94,6 @@ void a_full_inbox_forgets_the_oldest() {
     // n-0 made room, so it counts as new again; the rest are still known.
     assert(inbox.accept(make("n-1")) == Receipt::duplicate);
     assert(inbox.accept(make("n-0")) == Receipt::stored);
-    assert(inbox.latest()->id_view() == "n-0");
 }
 void new_ones_wait_their_turn_oldest_first() {
     Inbox inbox;
@@ -187,16 +183,6 @@ void the_store_shares_the_waiting_list() {
     assert(!store::take(out) && !store::pending());
 }
 
-void the_store_shares_the_newest() {
-    Notification out;
-    uint32_t arrivals = 99;
-    assert(!store::latest(out, arrivals) && arrivals == 0);
-    bool first = false;
-    assert(store::accept(make("s-1"), first) == Receipt::stored);
-    assert(store::accept(make("s-1"), first) == Receipt::duplicate);
-    assert(store::latest(out, arrivals) && arrivals == 1 && out.id_view() == "s-1");
-}
-
 void only_the_first_of_a_run_is_first() {
     Notification out;
     bool first = false;
@@ -277,7 +263,6 @@ int main() {
     pending_until_none_shows_or_waits();
     too_many_waiting_drops_the_oldest();
     unpairing_clears_the_waiting_list();
-    the_store_shares_the_newest();
     the_store_shares_the_waiting_list();
     only_the_first_of_a_run_is_first();
     incoming_then_detail_or_dismissed();

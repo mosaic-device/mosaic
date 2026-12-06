@@ -12,14 +12,7 @@ Receipt Inbox::accept(const Notification& notification) {
     next_ = (next_ + 1) % kCapacity;
     if (count_ < kCapacity)
         ++count_;
-    ++arrivals_;
     return Receipt::stored;
-}
-
-const Notification* Inbox::latest() const {
-    if (count_ == 0)
-        return nullptr;
-    return &items_[(next_ + kCapacity - 1) % kCapacity];
 }
 
 size_t Inbox::waiting() const {

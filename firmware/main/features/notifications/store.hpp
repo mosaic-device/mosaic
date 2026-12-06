@@ -3,7 +3,6 @@
 #include "notification.hpp"
 
 #include <cstddef>
-#include <cstdint>
 #include <string_view>
 
 // The device's notifications: one inbox shared by the connection, which adds to it, and the
@@ -25,9 +24,5 @@ bool take(Notification& out);
 bool pending();
 // See Inbox::clear_waiting().
 void clear_waiting();
-
-// Copies the newest notification to `out`. False when none has arrived. `arrivals` counts
-// every one stored, so a reader can tell when a new one came in.
-bool latest(Notification& out, uint32_t& arrivals);
 
 } // namespace mosaic::features::notifications::store
