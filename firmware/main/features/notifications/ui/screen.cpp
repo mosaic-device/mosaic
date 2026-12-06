@@ -1,6 +1,7 @@
 #include "screen.hpp"
 #include "../flow.hpp"
 #include "../store.hpp"
+#include "../../../events/bus.hpp"
 #include "../../clock/service.hpp"
 #include "../../led_feedback/patterns.hpp"
 #include "../../../ui/components/controls.hpp"
@@ -254,6 +255,10 @@ namespace {
     // Every UI tick.
     void update(void*) {
         const uint32_t now = lv_tick_get();
+        // Unpaired: what is waiting came for the old pairing. Setup takes over the screen, which
+        // finishes the one showing.
+        if (!events::paired() && store::waiting() > 0)
+            store::clear_waiting();
         if (s_flow.view() != Flow::View::none && navigation::active() != navigation::Screen::notification) {
             // Left another way, such as Back or setup taking over; or still waiting to open,
             // which works once Home or Settings shows.
