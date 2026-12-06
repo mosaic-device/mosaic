@@ -28,8 +28,13 @@ Then start the server:
 pnpm server:dev
 ```
 
-This is `dotnet run` on the server project. It listens on `http://localhost:5000`;
-pass `--urls http://localhost:5050` to use another port. Stop it with Ctrl+C.
+This is `dotnet run` on the server project. It listens on `http://localhost:5080`, on
+both `127.0.0.1` and `[::1]`, and stops at startup if another program holds either one.
+Port 5000, the usual ASP.NET Core default, isn't used: on macOS, AirPlay Receiver holds
+it, and a browser's `localhost` can reach AirPlay instead of the server. To use another
+port, pass `--urls "http://127.0.0.1:5090;http://[::1]:5090"` and set
+`Auth__PublicOrigin=http://localhost:5090`, or the server rejects the admin app's
+requests. Stop it with Ctrl+C.
 
 [`Properties/launchSettings.json`](Properties/launchSettings.json) runs it in the
 Development environment, which loads `appsettings.Development.json`: the auth
@@ -44,12 +49,12 @@ without the Development environment it refuses to start, because
 Check it from a second terminal (in Windows PowerShell 5.1, use `curl.exe`):
 
 ```sh
-curl --fail-with-body -i http://localhost:5000/healthz
+curl --fail-with-body -i http://localhost:5080/healthz
 ```
 
 Then start the admin app with `pnpm admin:dev` and open the URL Vite prints; Vite
-proxies `/api` and `/ws` to port 5000. To have the server serve a built admin app
-itself at `http://localhost:5000/`, run `pnpm build:admin-assets` first; it copies
+proxies `/api` and `/ws` to port 5080. To have the server serve a built admin app
+itself at `http://localhost:5080/`, run `pnpm build:admin-assets` first; it copies
 the build into `wwwroot/`. Without those assets, `/` returns 404 while `/healthz`
 still works.
 
@@ -88,13 +93,10 @@ The server is public while the command runs. Ctrl+C stops both the server and Fu
 and if either stops on its own, the other stops too. Keep the laptop awake while a
 device depends on it.
 
-The command binds the server to exactly `127.0.0.1:5000`, the address Funnel forwards
-to, and starts Funnel only once the server reports it is listening there. If another
-program already holds that address, the server fails to start and Funnel is never
-started, so that program is never made public.
-
-On macOS, AirPlay Receiver also listens on port 5000. The server still gets requests
-to `localhost:5000`, but if you see `403` from `AirTunes`, the server isn't running yet.
+The command binds the server to exactly `127.0.0.1:5080`, the address Funnel forwards
+to, and `[::1]:5080`, and starts Funnel only once the server reports it is listening.
+If another program already holds either address, the server fails to start and Funnel
+is never started, so that program is never made public.
 
 ## Database
 
@@ -164,14 +166,14 @@ directly cannot pick their own. With nothing listed (the default), `X-Forwarded-
 is ignored; keep it that way when the server is exposed directly. Entries must be
 single addresses, not ranges or host names, or the server refuses to start.
 
-`tailscale funnel 5000` and `tailscale serve` set `X-Forwarded-For` to the client's
+`tailscale funnel` and `tailscale serve` set `X-Forwarded-For` to the client's
 address, replacing any value the client sent, and connect from the machine
 `tailscaled` runs on. The address to list depends on where the server runs:
 
 | Server runs | Proxy address it sees | Setting |
 | --- | --- | --- |
 | On the same machine as `tailscaled` | `127.0.0.1` | `ForwardedHeaders__KnownProxies__0=127.0.0.1` (`pnpm server:dev:funnel` sets it) |
-| In Docker, published with `-p 127.0.0.1:5000:8080` | The bridge gateway, usually `172.17.0.1` | `ForwardedHeaders__KnownProxies__0=172.17.0.1` |
+| In Docker, published with `-p 127.0.0.1:5080:8080` | The bridge gateway, usually `172.17.0.1` | `ForwardedHeaders__KnownProxies__0=172.17.0.1` |
 
 `docker network inspect bridge` shows the gateway; a Compose network has its own.
 The startup log names the trusted proxies, or says `X-Forwarded-For` is ignored.
@@ -185,7 +187,7 @@ startup; enter that code in the setup screen. Scripts and `curl` must send an
 `Origin` header that matches, for example:
 
 ```sh
-curl -i -X POST http://localhost:5000/api/auth/login -H "Origin: http://localhost:5000" -H "Content-Type: application/json" -d "{\"username\":\"admin\",\"password\":\"your-password\"}"
+curl -i -X POST http://localhost:5080/api/auth/login -H "Origin: http://localhost:5080" -H "Content-Type: application/json" -d "{\"username\":\"admin\",\"password\":\"your-password\"}"
 ```
 
 ## Device connections

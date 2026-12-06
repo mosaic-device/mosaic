@@ -9,8 +9,13 @@ import { resolve } from 'node:path'
 const root = resolve(import.meta.dirname, '..')
 const windows = process.platform === 'win32'
 
-/** The exact address the server binds and Funnel forwards to. */
-export const address = 'http://127.0.0.1:5000'
+/** The exact address Funnel forwards to. */
+export const address = 'http://127.0.0.1:5080'
+/**
+ * The server also binds IPv6 loopback, so a browser's `localhost`, which may try IPv6 first,
+ * reaches this server. Kestrel stops if it can't bind either one, as it does without `localhost`.
+ */
+const urls = `${address};http://[::1]:5080`
 
 /**
  * Starts `server`, waits until its output says it is listening on `listen`, then starts
@@ -164,21 +169,22 @@ function main() {
   }
 
   console.log(`\nDevice server URL: wss://${host}/ws/device`)
-  console.log(`Admin app: http://localhost:5000 or pnpm admin:dev\n`)
+  console.log(`Admin app: http://localhost:5080 or pnpm admin:dev\n`)
 
   const launcher = launch({
     server: {
       command: 'dotnet',
-      // Bind exactly the address Funnel forwards to. With `localhost`, Kestrel would carry on
-      // with IPv6 alone if another program held 127.0.0.1:5000, and Funnel would publish that
-      // program instead; with one exact address, a taken port stops the server.
+      // Bind exact addresses, including the one Funnel forwards to. With `localhost`, Kestrel
+      // would carry on with one address family if another program held the other, and Funnel or
+      // the browser would reach that program instead; with exact addresses, a taken port stops
+      // the server.
       args: [
         'run',
         '--project',
         'platform/apps/server/Mosaic.Server.csproj',
         '--',
         '--urls',
-        address,
+        urls,
       ],
       // Funnel connects from 127.0.0.1; trust its X-Forwarded-For so login
       // attempts are limited per client instead of shared with local requests.
