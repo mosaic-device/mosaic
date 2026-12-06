@@ -24,7 +24,7 @@ The first build uses the managed LVGL component if it is present, otherwise it d
 
 - **Knob:** turn with the mouse wheel over it or Left and Right; press with a click, Enter or Space. Holding past the long-press time is Back, as is Backspace.
 - **Touch:** the mouse on the screen.
-- **Panel under the device:** **Start as** restarts into a prepared state; **This device** restarts, factory resets or makes storage fail; **Server** sets the connection status or sends a notification; **Saved Wi-Fi** sets how the network answers; **Phone** opens the setup page or submits a ready-made form; **Room light** sets the light sensor or unplugs it.
+- **Panel under the device:** **Start as** restarts into a prepared state; **This device** restarts, factory resets or makes storage fail; **Server** sets the connection status; **Notifications** sends one or five at once; **Saved Wi-Fi** sets how the network answers; **Phone** opens the setup page or submits a ready-made form; **Room light** sets the light sensor or unplugs it.
 - **F12** saves a BMP of the screen in `firmware/build/preview-shots`, or the directory given with `--shots`.
 
 While the device shows setup, the preview serves the real setup page at `http://localhost:8080/` (or the next free port; the terminal and the Phone row show it). A phone on the same network can open it at the address shown. Joining the device's own Wi-Fi is the only step it can't simulate.
@@ -91,6 +91,7 @@ Raise logging with these options rather than the global log level: early boot th
 With `MOSAIC_DEBUG_TRIGGERS` (and in the preview), the `mosaic>` console accepts:
 
 - `trigger notification` sends a sample to the notification screen without a server. Start from Home on an already paired device, or use the preview's `home` state.
+- `trigger burst [1-32]` sends that many numbered samples at once, five by default, as GitHub often does. More than 16 drops the oldest.
 - `trigger pairing`, `trigger connected`, `trigger disconnected`, `trigger error`, `trigger update`, `trigger reconnecting`: publish the matching connection status.
 - `volume [10-100]`, `mute [on|off]`: show or change those settings.
 
@@ -113,13 +114,16 @@ The device keeps a credential for the server URL in its own NVS namespace, `mosa
 
 ## Notifications
 
-A new notification opens the incoming screen. The ring turns blue, the strip briefly swells blue, and the speaker plays the notification chime when sound is enabled. Select **View** to read the detail or **Not now** to dismiss it. The encoder turns to move focus and presses to select. From detail, tap **Back** or hold the encoder to dismiss. An incoming notification closes after 30 seconds if it is still on the incoming screen. Dismissing or timing out returns to Home and clears the notification feedback.
+A new notification opens the incoming screen. The ring turns blue, the strip briefly swells blue, and the speaker plays the notification chime when sound is enabled. Select **View** to read the detail or **Not now** to dismiss it. The encoder turns to move focus and presses to select. From detail, tap **Back** or hold the encoder to dismiss. An incoming notification closes after 30 seconds if it is still on the incoming screen.
+
+Notifications that arrive while one is showing wait their turn, oldest first, and the incoming screen says how many more are waiting. Dismissing one, or letting it time out, opens the next with its own 30 seconds. The ring stays blue until the last is dealt with, then the screen returns to Home. Each arrival swells the strip, but only one that arrives with none showing or waiting chimes, so a burst chimes once. The device keeps 16 waiting; beyond that the oldest is dropped. Unpairing forgets the ones waiting.
 
 ### Verify on the board
 
 1. Flash the firmware and connect a paired board to the server. For a local server, follow the [Tailscale Funnel setup](../platform/apps/server/README.md#reach-the-server-from-a-device).
 2. In the admin app, open **Devices** and choose **Send test** from the board's action menu. Look for the incoming screen, blue ring and strip, and chime. The admin app should show **Delivered** as soon as the device confirms receipt, before you interact with the notification.
 3. Send again for each path. Open **View** and dismiss with **Back**, then try **Not now**. Repeat with touch and with the encoder. Send one more and wait 30 seconds without touching the board. Each dismissal should return to Home with normal LED feedback.
+4. Send several quickly, or run `trigger burst`. Only the first should chime. Dismiss each in turn: the next opens, the count drops, and the ring stays blue until the last.
 
 ## Tests and tooling
 
