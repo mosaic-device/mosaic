@@ -325,8 +325,10 @@ void DeviceView::draw_panel() {
 
     // What arrives once the device is paired.
     row_label(kNotificationRow, "Notifications", "What the server sends");
-    button(kControlsX, kNotificationRow, "Send notification", false, true,
-        [] { run_in_background("trigger notification"); });
+    x = button(kControlsX, kNotificationRow, "Send notification", false, true,
+            [] { run_in_background("trigger notification"); })
+        + kButtonGap;
+    button(x, kNotificationRow, "Send five at once", false, true, [] { run_in_background("trigger burst"); });
 
     // How the saved network answers.
     row_label(kNetworkRow, "Saved Wi-Fi", "How the network answers");

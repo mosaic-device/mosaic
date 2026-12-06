@@ -160,7 +160,9 @@ void status_cues() {
     // Errors and pairing are never heard.
     for (Status status : { Status::error, Status::pairing, Status::disconnected })
         assert(!StatusCues { }.on_status(status));
-    assert(kNotificationCue != Cue::connected);
+    // A burst of notifications chimes once, for the first.
+    assert(notification_cue(true) == Cue::notification);
+    assert(!notification_cue(false));
 }
 
 void volume_and_mute() {

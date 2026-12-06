@@ -10,6 +10,9 @@ struct Page {
     bool (*create)(lv_obj_t* container, void* context) = nullptr;
     // Every UI tick, visible or not, so the screen can follow its feature's state. Optional.
     void (*update)(void* context) = nullptr;
+    // The encoder's Back while this screen is in front, in place of the screen map's Back.
+    // Optional.
+    void (*back)(void* context) = nullptr;
     void* context = nullptr;
 };
 struct Screens {
@@ -24,10 +27,6 @@ struct Screens {
     // Read every tick in the LVGL context, after setup's routine.
     Conditions (*conditions)(void* context) = nullptr;
     void* conditions_context = nullptr;
-    // Called in the LVGL context on a tick after any touch, turn or press, including Back.
-    // Optional.
-    void (*input)(void* context) = nullptr;
-    void* input_context = nullptr;
 };
 // The runtime renderer hosting every screen, for ui::start(). Call once; the runtime
 // creates the screens once.

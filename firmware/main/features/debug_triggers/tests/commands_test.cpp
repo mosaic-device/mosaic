@@ -1,6 +1,7 @@
 #include "../commands.hpp"
 
 #include "../../../events/bus.hpp"
+#include "../../notifications/inbox.hpp"
 #include "../../notifications/store.hpp"
 #include "../../settings/service.hpp"
 
@@ -18,6 +19,7 @@ using mosaic::features::debug_triggers::execute;
 namespace {
 std::optional<events::Status> posted_status;
 int notifications = 0;
+int first_notifications = 0;
 esp_err_t post_result = ESP_OK;
 settings::Settings saved;
 int saves = 0;
@@ -29,6 +31,7 @@ int run(const char* line) {
 void reset() {
     posted_status.reset();
     notifications = 0;
+    first_notifications = 0;
     post_result = ESP_OK;
     saved = { };
     saves = 0;
@@ -40,8 +43,9 @@ esp_err_t set_status(Status status) {
     posted_status = status;
     return post_result;
 }
-esp_err_t post_notification() {
+esp_err_t post_notification(bool first) {
     ++notifications;
+    first_notifications += first ? 1 : 0;
     return post_result;
 }
 }
@@ -64,11 +68,37 @@ int main() {
     // A sample is stored first, so the screen has something to show; each is new.
     {
         stored::Notification shown;
-        uint32_t arrivals = 0;
-        assert(stored::store::latest(shown, arrivals) && arrivals == 1);
-        assert(shown.title_view() == "Sample notification" && shown.id_view() == "debug-1");
-        assert(run("trigger notification") == 0 && notifications == 2);
-        assert(stored::store::latest(shown, arrivals) && arrivals == 2);
+        assert(stored::store::waiting() == 1 && first_notifications == 1);
+        // The second joins the first, which is still waiting.
+        assert(run("trigger notification") == 0 && notifications == 2 && first_notifications == 1);
+        assert(stored::store::take(shown) && shown.title_view() == "Sample notification");
+        assert(shown.id_view() == "debug-1");
+        assert(stored::store::take(shown) && shown.id_view() == "debug-2");
+        assert(!stored::store::take(shown));
+    }
+
+    // A burst sends several at once, numbered, chiming for the first only.
+    reset();
+    {
+        stored::Notification shown;
+        assert(run("trigger burst") == 0 && notifications == 5 && first_notifications == 1);
+        for (int i = 1; i <= 5; ++i)
+            assert(stored::store::take(shown) && shown.title_view() == "Sample " + std::to_string(i) + " of 5");
+        assert(!stored::store::take(shown));
+        assert(run("trigger burst 2") == 0 && notifications == 7 && first_notifications == 2);
+        stored::store::clear_waiting();
+        stored::store::take(shown);
+        // More than the device keeps: the oldest are dropped.
+        reset();
+        assert(run("trigger burst 20") == 0 && notifications == 20);
+        assert(stored::store::waiting() == stored::Inbox::kCapacity);
+        assert(stored::store::take(shown) && shown.title_view() == "Sample 5 of 20");
+        stored::store::clear_waiting();
+        stored::store::take(shown);
+        reset();
+        for (const char* bad : { "trigger burst 0", "trigger burst 33", "trigger burst x", "trigger burst 2 3" })
+            assert(run(bad) == 1);
+        assert(notifications == 0 && stored::store::waiting() == 0);
     }
     assert(run("  trigger\tconnected\r\n") == 0 && posted_status == events::Status::connected);
     assert(run("trigger error") == 0 && posted_status == events::Status::error);

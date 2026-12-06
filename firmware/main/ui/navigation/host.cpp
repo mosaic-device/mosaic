@@ -19,7 +19,6 @@ namespace {
     // reported state catches up and says setup is open.
     bool s_setup_forced = false;
     uint32_t s_backs_seen = 0;
-    uint32_t s_inactive_ms = 0;
 
     Slot slot(Screen screen) {
         switch (screen) {
@@ -65,6 +64,29 @@ namespace {
         }
         drivers::encoder::set_group(s_containers[active].group);
         s_shown = active;
+    }
+    // Home, Settings or the notification screen; null for provisioning's screens.
+    const Page* page(Screen screen) {
+        switch (screen) {
+        case Screen::home:
+            return &s_screens.home;
+        case Screen::settings:
+            return &s_screens.settings;
+        case Screen::notification:
+            return &s_screens.notification;
+        case Screen::boot:
+        case Screen::setup:
+            break;
+        }
+        return nullptr;
+    }
+    // The active screen's own Back, or else the screen map's.
+    void go_back() {
+        const Page* active = page(s_navigator.active());
+        if (active && active->back)
+            active->back(active->context);
+        else
+            s_navigator.back();
     }
     void follow_conditions() {
         Conditions conditions = s_screens.conditions(s_screens.conditions_context);
@@ -114,20 +136,13 @@ namespace {
         // Each Back press counts once. While a value is being adjusted, Back finishes
         // adjusting it and stays on the screen; Back with nowhere to go does nothing.
         const uint32_t backs = drivers::encoder::back_presses();
-        const bool pressed_back = backs != s_backs_seen;
         for (; s_backs_seen != backs; ++s_backs_seen) {
             lv_group_t* group = s_shown < kSlots ? s_containers[s_shown].group : nullptr;
             if (group && lv_group_get_editing(group))
                 lv_group_set_editing(group, false);
             else
-                s_navigator.back();
+                go_back();
         }
-        // LVGL resets the inactivity time on any touch, turn or press; Back never
-        // reaches LVGL, so it counts separately.
-        const uint32_t inactive = lv_display_get_inactive_time(nullptr);
-        if ((pressed_back || inactive < s_inactive_ms) && s_screens.input)
-            s_screens.input(s_screens.input_context);
-        s_inactive_ms = inactive;
         show_active();
         if (s_shown < kSlots)
             ensure_focus(s_containers[s_shown].group);

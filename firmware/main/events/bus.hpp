@@ -13,7 +13,8 @@ ESP_EVENT_DECLARE_BASE(MOSAIC_EVENT);
 enum : int32_t {
     // Data: the new mosaic::events::Status. Posted only when the status changes.
     MOSAIC_EVENT_STATUS_CHANGED,
-    // No data. Posted once per new notification.
+    // Data: a bool, true when the notification arrived with none showing or waiting. Posted
+    // once per new notification.
     MOSAIC_EVENT_NOTIFICATION_RECEIVED,
 };
 
@@ -28,7 +29,7 @@ esp_err_t subscribe(int32_t id, esp_event_handler_t handler, void* arg, esp_even
 // Task context only. Before start() these return ESP_ERR_INVALID_STATE. If the queue stays full
 // for 100 ms, they log and return ESP_ERR_TIMEOUT and the status is unchanged.
 esp_err_t set_status(Status status);
-esp_err_t post_notification();
+esp_err_t post_notification(bool first);
 // The last status that was successfully posted. Initially disconnected.
 Status status();
 // Whether the statuses posted so far leave the device paired; see paired_after(). Starts from

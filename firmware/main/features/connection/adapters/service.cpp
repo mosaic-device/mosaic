@@ -274,7 +274,8 @@ namespace {
                 ESP_LOGW(kTag, "Dropped a notification that arrived before pairing");
                 return;
             }
-            const notifications::Receipt receipt = notifications::store::accept(notification);
+            bool first = false;
+            const notifications::Receipt receipt = notifications::store::accept(notification, first);
             std::array<uint8_t, kSendLimit> frame { };
             const size_t length = encode_receipt(notification.id_view(), receipt, frame);
             const bool sent = length > 0 && websocket::send(std::span<const uint8_t>(frame.data(), length));
@@ -284,7 +285,7 @@ namespace {
                                                                    : "invalid",
                 sent ? "" : " (receipt not sent)");
             if (receipt == notifications::Receipt::stored)
-                events::post_notification();
+                events::post_notification(first);
         }
 
         Action send_connect() {

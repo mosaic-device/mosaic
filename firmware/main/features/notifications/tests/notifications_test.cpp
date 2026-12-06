@@ -61,7 +61,6 @@ void action_fields_are_checked_before_storage() {
     n.action_count = 1;
     Inbox inbox;
     assert(inbox.accept(n) == Receipt::stored);
-    assert(inbox.latest()->actions[0].success_text == action.success_text);
 
     copy_text(n.id, "n-2");
     n.actions[1] = action;
@@ -70,22 +69,20 @@ void action_fields_are_checked_before_storage() {
     copy_text(n.actions[1].id, "other");
     n.actions[1].running_text = { };
     assert(inbox.accept(n) == Receipt::invalid);
-    assert(inbox.arrivals() == 1);
+    assert(inbox.waiting() == 1 && inbox.take()->actions[0].success_text == action.success_text);
 }
 
 void the_inbox_keeps_new_ones_and_spots_resends() {
     Inbox inbox;
-    assert(!inbox.latest() && inbox.arrivals() == 0);
-    assert(inbox.accept(make("n-1")) == Receipt::stored);
-    assert(inbox.latest()->id_view() == "n-1" && inbox.arrivals() == 1);
+    assert(inbox.waiting() == 0);
+    assert(inbox.accept(make("n-1")) == Receipt::stored && inbox.waiting() == 1);
     // A resend after a reconnect changes nothing.
-    assert(inbox.accept(make("n-1", "Changed")) == Receipt::duplicate);
-    assert(inbox.latest()->title_view() == "Build failed on main" && inbox.arrivals() == 1);
+    assert(inbox.accept(make("n-1", "Changed")) == Receipt::duplicate && inbox.waiting() == 1);
     // Invalid ones are never kept.
-    assert(inbox.accept(make("")) == Receipt::invalid);
-    assert(inbox.arrivals() == 1);
-    assert(inbox.accept(make("n-2")) == Receipt::stored);
-    assert(inbox.latest()->id_view() == "n-2" && inbox.arrivals() == 2);
+    assert(inbox.accept(make("")) == Receipt::invalid && inbox.waiting() == 1);
+    assert(inbox.accept(make("n-2")) == Receipt::stored && inbox.waiting() == 2);
+    assert(inbox.take()->title_view() == "Build failed on main");
+    assert(inbox.take()->id_view() == "n-2");
 }
 
 void a_full_inbox_forgets_the_oldest() {
@@ -97,60 +94,162 @@ void a_full_inbox_forgets_the_oldest() {
     // n-0 made room, so it counts as new again; the rest are still known.
     assert(inbox.accept(make("n-1")) == Receipt::duplicate);
     assert(inbox.accept(make("n-0")) == Receipt::stored);
-    assert(inbox.latest()->id_view() == "n-0");
 }
-void the_store_shares_the_newest() {
+void new_ones_wait_their_turn_oldest_first() {
+    Inbox inbox;
+    assert(inbox.waiting() == 0 && !inbox.take());
+    inbox.accept(make("n-1"));
+    inbox.accept(make("n-2"));
+    inbox.accept(make("n-3"));
+    // A resend or an invalid one doesn't join the list.
+    inbox.accept(make("n-2"));
+    inbox.accept(make(""));
+    assert(inbox.waiting() == 3);
+    assert(inbox.take()->id_view() == "n-1" && inbox.waiting() == 2);
+    // One that arrives meanwhile goes to the back.
+    inbox.accept(make("n-4"));
+    assert(inbox.take()->id_view() == "n-2");
+    assert(inbox.take()->id_view() == "n-3");
+    assert(inbox.take()->id_view() == "n-4");
+    assert(inbox.waiting() == 0 && !inbox.take());
+    // Ones already shown are still known.
+    assert(inbox.accept(make("n-3")) == Receipt::duplicate && inbox.waiting() == 0);
+}
+
+void pending_until_none_shows_or_waits() {
+    Inbox inbox;
+    assert(!inbox.pending());
+    inbox.accept(make("n-1"));
+    inbox.accept(make("n-2"));
+    assert(inbox.pending());
+    inbox.take();
+    inbox.take();
+    // The last one is still showing.
+    assert(inbox.waiting() == 0 && inbox.pending());
+    // Taking again finds none: it is done.
+    assert(!inbox.take() && !inbox.pending());
+    // Cleared ones aren't pending, but one showing still is until it's done.
+    inbox.accept(make("n-3"));
+    inbox.accept(make("n-4"));
+    inbox.take();
+    inbox.clear_waiting();
+    assert(inbox.pending());
+    assert(!inbox.take() && !inbox.pending());
+}
+
+void too_many_waiting_drops_the_oldest() {
+    Inbox inbox;
+    // One already shown makes room before any waiting one.
+    inbox.accept(make("shown"));
+    inbox.take();
+    for (size_t i = 0; i < Inbox::kCapacity - 1; ++i)
+        inbox.accept(make("n-" + std::to_string(i)));
+    assert(inbox.waiting() == Inbox::kCapacity - 1);
+    inbox.accept(make("n-full"));
+    assert(inbox.waiting() == Inbox::kCapacity);
+    // Now every one is waiting, so the oldest goes and the rest carry on in order.
+    assert(inbox.accept(make("n-over")) == Receipt::stored);
+    assert(inbox.waiting() == Inbox::kCapacity);
+    assert(inbox.take()->id_view() == "n-1" && inbox.waiting() == Inbox::kCapacity - 1);
+    for (size_t i = 2; i < Inbox::kCapacity - 1; ++i)
+        assert(inbox.take()->id_view() == "n-" + std::to_string(i));
+    assert(inbox.take()->id_view() == "n-full");
+    assert(inbox.take()->id_view() == "n-over");
+    assert(!inbox.take());
+}
+
+void unpairing_clears_the_waiting_list() {
+    Inbox inbox;
+    inbox.accept(make("n-1"));
+    inbox.accept(make("n-2"));
+    inbox.clear_waiting();
+    assert(inbox.waiting() == 0 && !inbox.take());
+    assert(inbox.accept(make("n-1")) == Receipt::duplicate);
+    assert(inbox.accept(make("n-3")) == Receipt::stored && inbox.take()->id_view() == "n-3");
+}
+
+void the_store_shares_the_waiting_list() {
     Notification out;
-    uint32_t arrivals = 99;
-    assert(!store::latest(out, arrivals) && arrivals == 0);
-    assert(store::accept(make("s-1")) == Receipt::stored);
-    assert(store::accept(make("s-1")) == Receipt::duplicate);
-    assert(store::latest(out, arrivals) && arrivals == 1 && out.id_view() == "s-1");
+    // The store is shared with the test before this one.
+    store::clear_waiting();
+    assert(store::waiting() == 0 && !store::take(out));
+    bool first = false;
+    store::accept(make("w-1"), first);
+    store::accept(make("w-2"), first);
+    assert(store::waiting() == 2 && store::take(out) && out.id_view() == "w-1");
+    assert(store::waiting() == 1 && store::pending());
+    store::clear_waiting();
+    assert(store::waiting() == 0 && store::pending());
+    assert(!store::take(out) && !store::pending());
+}
+
+void only_the_first_of_a_run_is_first() {
+    Notification out;
+    bool first = false;
+    // Nothing showing or waiting: it starts a run.
+    assert(store::accept(make("r-1"), first) == Receipt::stored && first);
+    // Others join it while it waits, and while it shows.
+    assert(store::accept(make("r-2"), first) == Receipt::stored && !first);
+    store::take(out);
+    store::take(out);
+    assert(store::accept(make("r-3"), first) == Receipt::stored && !first);
+    // A resend or an invalid one is never first.
+    store::take(out);
+    store::take(out);
+    assert(!store::pending());
+    assert(store::accept(make("r-3"), first) == Receipt::duplicate && !first);
+    assert(store::accept(make(""), first) == Receipt::invalid && !first);
+    // Once every one is done, the next starts a new run.
+    assert(store::accept(make("r-4"), first) == Receipt::stored && first);
 }
 
 void incoming_then_detail_or_dismissed() {
     using View = Flow::View;
     Flow flow;
-    assert(flow.view() == View::none && !flow.open_detail());
-    flow.arrived(1'000);
-    assert(flow.view() == View::incoming);
+    assert(!flow.start(0, false) && flow.view() == View::none && !flow.open_detail());
+    assert(flow.start(1'000, true) && flow.view() == View::incoming);
     // View opens the detail, which stays however long it's open.
     assert(flow.open_detail() && flow.view() == View::detail);
     assert(!flow.open_detail());
-    assert(!flow.tick(1'000 + 10 * Flow::kIncomingMs) && flow.view() == View::detail);
-    // Back from the detail.
-    flow.dismiss();
-    assert(flow.view() == View::none);
+    assert(!flow.timed_out(1'000 + 10 * Flow::kIncomingMs));
+    // Back from the detail, with nothing else waiting.
+    assert(!flow.finish(2'000, false) && flow.view() == View::none);
     // Not now.
-    flow.arrived(2'000);
-    flow.dismiss();
-    assert(flow.view() == View::none && !flow.tick(1'000'000));
+    assert(flow.start(3'000, true));
+    assert(!flow.finish(4'000, false) && flow.view() == View::none && !flow.timed_out(1'000'000));
+    // Nothing to finish.
+    assert(!flow.finish(5'000, true) && flow.view() == View::none);
 }
 
 void an_untouched_notification_times_out() {
     Flow flow;
-    flow.arrived(5'000);
-    assert(!flow.tick(5'000 + Flow::kIncomingMs - 1));
-    assert(flow.tick(5'000 + Flow::kIncomingMs) && flow.view() == Flow::View::none);
-    // Only once.
-    assert(!flow.tick(5'000 + Flow::kIncomingMs + 1));
+    flow.start(5'000, true);
+    assert(!flow.timed_out(5'000 + Flow::kIncomingMs - 1));
+    assert(flow.timed_out(5'000 + Flow::kIncomingMs));
+    assert(!flow.finish(5'000 + Flow::kIncomingMs, false) && !flow.timed_out(5'000 + Flow::kIncomingMs + 1));
     // Across the clock wrapping around.
-    flow.arrived(0xFFFF'F000);
-    assert(!flow.tick(0x0000'0100));
-    assert(flow.tick(0xFFFF'F000 + Flow::kIncomingMs));
+    flow.start(0xFFFF'F000, true);
+    assert(!flow.timed_out(0x0000'0100));
+    assert(flow.timed_out(0xFFFF'F000 + Flow::kIncomingMs));
 }
 
-void the_newest_replaces_what_is_open() {
+void new_ones_wait_until_the_open_one_is_done() {
+    using View = Flow::View;
     Flow flow;
-    flow.arrived(0);
+    flow.start(0, true);
     flow.open_detail();
-    // Another arrives while reading: it shows, and gets its own full time.
-    flow.arrived(20'000);
-    assert(flow.view() == Flow::View::incoming);
-    assert(!flow.tick(20'000 + Flow::kIncomingMs - 1));
-    flow.arrived(40'000);
-    assert(!flow.tick(20'000 + Flow::kIncomingMs));
-    assert(flow.tick(40'000 + Flow::kIncomingMs));
+    // More arrive while reading: the detail stays.
+    assert(!flow.start(10'000, true) && flow.view() == View::detail);
+    // Back opens the next on the incoming view, with its own full time.
+    assert(flow.finish(20'000, true) && flow.view() == View::incoming);
+    assert(!flow.timed_out(20'000 + Flow::kIncomingMs - 1));
+    // Timing out finishes it and opens the next.
+    assert(flow.timed_out(20'000 + Flow::kIncomingMs));
+    assert(flow.finish(20'000 + Flow::kIncomingMs, true) && flow.view() == View::incoming);
+    assert(!flow.timed_out(20'000 + Flow::kIncomingMs + 1));
+    assert(flow.finish(60'000, true));
+    // The last one closes the screen.
+    assert(!flow.finish(70'000, false) && flow.view() == View::none);
 }
 } // namespace
 
@@ -160,9 +259,14 @@ int main() {
     action_fields_are_checked_before_storage();
     the_inbox_keeps_new_ones_and_spots_resends();
     a_full_inbox_forgets_the_oldest();
-    the_store_shares_the_newest();
+    new_ones_wait_their_turn_oldest_first();
+    pending_until_none_shows_or_waits();
+    too_many_waiting_drops_the_oldest();
+    unpairing_clears_the_waiting_list();
+    the_store_shares_the_waiting_list();
+    only_the_first_of_a_run_is_first();
     incoming_then_detail_or_dismissed();
     an_untouched_notification_times_out();
-    the_newest_replaces_what_is_open();
+    new_ones_wait_until_the_open_one_is_done();
     std::puts("Notification tests passed");
 }

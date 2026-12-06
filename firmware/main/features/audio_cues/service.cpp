@@ -44,8 +44,9 @@ namespace {
         if (const auto cue = s_status_cues.on_status(*static_cast<const events::Status*>(data)))
             enqueue(*cue);
     }
-    void on_notification(void*, esp_event_base_t, int32_t, void*) {
-        enqueue(kNotificationCue);
+    void on_notification(void*, esp_event_base_t, int32_t, void* data) {
+        if (const auto cue = notification_cue(*static_cast<const bool*>(data)))
+            enqueue(*cue);
     }
     bool audible() {
         return output().audible();

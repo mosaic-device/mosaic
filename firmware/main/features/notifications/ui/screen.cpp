@@ -1,13 +1,14 @@
 #include "screen.hpp"
 #include "../flow.hpp"
 #include "../store.hpp"
+#include "../../../events/bus.hpp"
 #include "../../clock/service.hpp"
 #include "../../led_feedback/patterns.hpp"
-#include "../../led_feedback/service.hpp"
 #include "../../../ui/components/controls.hpp"
 #include "../../../ui/generated/design_tokens.h"
 
 #include <array>
+#include <cstddef>
 #include <ctime>
 #include <string>
 
@@ -28,10 +29,12 @@ namespace {
     constexpr int kTitleWidth = 960;
 
     Flow s_flow;
-    uint32_t s_seen_arrivals = 0;
-    // The notification on screen: a copy, so the store can take the next one meanwhile.
+    // The notification on screen, taken off the waiting list: a copy, so the store can keep
+    // the next ones meanwhile.
     Notification s_shown;
     std::time_t s_aged_at = -1;
+    // How many more the incoming view says are waiting.
+    size_t s_more = 0;
     // The screen has come to the front for the notification showing. Until it has, the
     // notification waits, such as behind the pairing confirmation.
     bool s_opened = false;
@@ -41,6 +44,7 @@ namespace {
         lv_obj_t* meta = nullptr;
         lv_obj_t* title = nullptr;
         lv_obj_t* view = nullptr;
+        lv_obj_t* more = nullptr;
     } s_incoming;
     struct Detail {
         lv_obj_t* panel = nullptr;
@@ -112,6 +116,13 @@ namespace {
         }
     }
 
+    // "2 more waiting" under the glance, or nothing when this is the last.
+    void render_more() {
+        s_more = store::waiting();
+        const std::string more = s_more == 0 ? "" : std::to_string(s_more) + " more waiting";
+        lv_label_set_text(s_incoming.more, more.c_str());
+    }
+
     void render() {
         const Flow::View view = s_flow.view();
         show(s_incoming.panel, view == Flow::View::incoming);
@@ -123,6 +134,7 @@ namespace {
         lv_label_set_text(s_detail.text, std::string(s_shown.text_view()).c_str());
         show(s_detail.text, !s_shown.text_view().empty());
         render_age();
+        render_more();
         s_aged_at = std::time(nullptr);
         // Each view starts on its first control: View, or Back.
         lv_obj_t* first = view == Flow::View::detail ? s_detail.back : s_incoming.view;
@@ -135,17 +147,33 @@ namespace {
 #endif
     }
 
-    // Leaves the notification and returns to Home.
-    void close() {
-        s_flow.dismiss();
-        navigation::back();
+    // The one showing is done. The next one waiting opens in its place; after the last, the
+    // screen returns to Home, and the ring, which follows the store, to normal.
+    void finish() {
+        const bool next = store::take(s_shown);
+        const bool in_front = navigation::active() == navigation::Screen::notification;
+        if (s_flow.finish(lv_tick_get(), next)) {
+            render();
+            // Left another way, such as setup taking over: open again for the next one.
+            s_opened = in_front || navigation::open(navigation::Screen::notification);
+            return;
+        }
+        if (in_front)
+            navigation::back();
     }
     void on_view(components::Request, void*) {
         if (s_flow.open_detail())
             render();
     }
     void on_close(components::Request, void*) {
-        close();
+        finish();
+    }
+    // The encoder's Back does what the Back and Not now buttons do.
+    void on_back(void*) {
+        if (s_flow.view() != Flow::View::none)
+            finish();
+        else
+            navigation::back();
     }
 
     void create_incoming(lv_obj_t* container) {
@@ -178,7 +206,13 @@ namespace {
             lv_obj_set_width(label, LV_SIZE_CONTENT);
             lv_obj_center(label);
         }
-        s_incoming = { .panel = panel, .meta = meta, .title = title, .view = view };
+        // Pinned to the bottom, out of the glance's layout, so the glance stays centered and
+        // never moves when the count appears.
+        auto* more = components::text(panel, "", styles::Text::body, true);
+        lv_obj_add_flag(more, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_set_width(more, LV_SIZE_CONTENT);
+        lv_obj_align(more, LV_ALIGN_BOTTOM_MID, 0, -TOKEN_SPACE_12);
+        s_incoming = { .panel = panel, .meta = meta, .title = title, .view = view, .more = more };
     }
 
     void create_detail(lv_obj_t* container) {
@@ -220,9 +254,6 @@ namespace {
         components::allow_focus_overflow(container);
         create_incoming(container);
         create_detail(container);
-        Notification ignored;
-        // Only what arrives from now on opens the screen.
-        store::latest(ignored, s_seen_arrivals);
         show(s_incoming.panel, false);
         show(s_detail.panel, false);
         return s_incoming.view && s_detail.back;
@@ -231,31 +262,34 @@ namespace {
     // Every UI tick.
     void update(void*) {
         const uint32_t now = lv_tick_get();
-        uint32_t arrivals = 0;
-        Notification newest;
-        const bool any = store::latest(newest, arrivals);
-        if (arrivals != s_seen_arrivals && any) {
-            s_seen_arrivals = arrivals;
-            s_shown = newest;
-            s_flow.arrived(now);
-            s_opened = navigation::active() == navigation::Screen::notification;
-            render();
-        }
-        const bool in_front = navigation::active() == navigation::Screen::notification;
-        if (s_flow.view() != Flow::View::none && !in_front) {
-            // Left another way, such as Back or setup taking over; or still waiting to open,
+        // Unpaired: what is waiting came for the old pairing. Setup takes over the screen, which
+        // finishes the one showing.
+        if (!events::paired() && store::waiting() > 0)
+            store::clear_waiting();
+        if (s_flow.view() != Flow::View::none && navigation::active() != navigation::Screen::notification) {
+            // Left another way, such as setup taking over; or still waiting to open,
             // which works once Home or Settings shows.
             if (s_opened)
-                s_flow.dismiss();
+                finish();
             else
                 s_opened = navigation::open(navigation::Screen::notification);
         }
-        // An untouched notification closes; one that never got to open just stops waiting.
-        if (s_flow.tick(now)) {
-            led_feedback::acknowledge();
-            if (in_front)
-                navigation::back();
+        // An untouched notification finishes, even one that never got to open.
+        if (s_flow.timed_out(now))
+            finish();
+        // Nothing showing: the one that has waited longest opens.
+        if (s_flow.start(now, store::waiting() > 0)) {
+            if (store::take(s_shown)) {
+                render();
+                s_opened = navigation::open(navigation::Screen::notification);
+            } else {
+                // Cleared in the meantime, by unpairing.
+                s_flow.finish(now, false);
+            }
         }
+        // Count ones that arrive while it's showing.
+        if (s_flow.view() == Flow::View::incoming && store::waiting() != s_more)
+            render_more();
         // Keep "2 min ago" current while it's showing.
         if (s_flow.view() != Flow::View::none && std::time(nullptr) != s_aged_at) {
             s_aged_at = std::time(nullptr);
@@ -265,6 +299,6 @@ namespace {
 } // namespace
 
 ui::navigation::Page page() {
-    return { .create = create, .update = update, .context = nullptr };
+    return { .create = create, .update = update, .back = on_back, .context = nullptr };
 }
 } // namespace mosaic::features::notifications

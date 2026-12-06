@@ -123,14 +123,11 @@ Feedback::Feedback(Status status, bool paired)
 void Feedback::set_status(Status status, bool paired) {
     status_ = status;
     paired_ = paired;
-    if (!paired_) {
-        waiting_ = false;
+    if (!paired_)
         swelling_ = false;
-    }
 }
 
 void Feedback::notify(uint32_t now_ms) {
-    waiting_ = true;
     // Another notification mid-swell carries on from the strip's current level instead
     // of dropping back: rising keeps rising, holding holds again, falling rises again.
     const uint32_t elapsed = now_ms - notified_at_;
@@ -143,13 +140,9 @@ void Feedback::notify(uint32_t now_ms) {
     swelling_ = true;
 }
 
-void Feedback::acknowledge() {
-    waiting_ = false;
-}
-
 void Feedback::render(uint32_t now_ms, std::span<Color> ring, std::span<Color> strip) {
     const Pattern base = pattern(status_, paired_);
-    ring_.render(waiting_ ? kNotificationRing : base.ring, now_ms, ring);
+    ring_.render(waiting_ && paired_ ? kNotificationRing : base.ring, now_ms, ring);
     strip_.render(base.strip, now_ms, strip);
     if (!swelling_)
         return;
