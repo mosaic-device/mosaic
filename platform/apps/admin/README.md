@@ -7,7 +7,7 @@ first-run setup and login pages, session handling, and pairing, listing, removin
 and sending a test notification to devices. Routes live in `src/router.ts`, pages in
 `src/pages/`, the shell in `src/components/shell/`. `/dev/components` is development-only and excluded from
 production. `pnpm build:admin-assets` copies `dist/` into the server's `wwwroot/`;
-local `/api` and `/ws` proxies target `http://localhost:5000`.
+local `/api` and `/ws` proxies target the server at `http://127.0.0.1:5080`.
 
 Run from the repository root after [setup](../../../docs/setup.md). Start the
 server first (`pnpm server:dev`), then:

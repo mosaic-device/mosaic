@@ -16,7 +16,7 @@ Run every command from the repository root. Install the tools for the pieces you
 | [Firmware](firmware/README.md#build-and-flash) | ESP32-P4 firmware for the Waveshare ESP32-P4-WIFI6-Touch-LCD-5               | ESP-IDF             | `pnpm fw:build`, then `pnpm fw:flash monitor` |
 | [Carrier PCB](hardware/pcb/README.md)          | Board that connects the encoder, light sensor and LEDs to the header         | KiCad 10            | `pnpm pcb:export`                             |
 
-The admin app expects the server on port 5000, so start `pnpm server:dev` in another terminal first. On first start the server logs a setup code; enter it on the admin app's setup page. Open the URL Vite prints.
+The admin app expects the server on port 5080, so start `pnpm server:dev` in another terminal first. On first start the server logs a setup code; enter it on the admin app's setup page. Open the URL Vite prints.
 
 Shared packages under `platform/packages/` hold the [device protocol](platform/packages/protocols/README.md), [design tokens](platform/packages/tokens/README.md) and [fonts, icons and sounds](platform/packages/assets/README.md).
 
