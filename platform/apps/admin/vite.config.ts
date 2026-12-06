@@ -10,9 +10,11 @@ export default defineConfig({
     // The server's dev Origin check allows only http://localhost:5173, so fail
     // instead of moving to another port when 5173 is taken.
     strictPort: true,
+    // The exact IPv4 address: Node may resolve `localhost` to IPv6 first, which on macOS
+    // can reach another program on the port.
     proxy: {
-      '/api': { target: 'http://localhost:5000', changeOrigin: true },
-      '/ws': { target: 'http://localhost:5000', changeOrigin: true, ws: true },
+      '/api': { target: 'http://127.0.0.1:5080', changeOrigin: true },
+      '/ws': { target: 'http://127.0.0.1:5080', changeOrigin: true, ws: true },
     },
   },
 })

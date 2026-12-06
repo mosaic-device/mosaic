@@ -74,8 +74,8 @@ async function send(
 
 /**
  * Only the Mosaic API answers with Problem Details. Any other error response
- * came from something in between (the Vite proxy, Tailscale Funnel, AirPlay
- * on port 5000), so the API itself is out of reach.
+ * came from something in between (the Vite proxy, Tailscale Funnel, another
+ * program on the port), so the API itself is out of reach.
  */
 function errorFrom(response: Response, text: string): ApiError {
   if (mediaType(response) !== 'application/problem+json') {
