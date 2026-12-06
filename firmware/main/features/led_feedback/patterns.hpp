@@ -41,8 +41,8 @@ struct Pattern {
 // of the statuses so far: a paired device that loses the server keeps its strip on.
 Pattern pattern(events::Status status, bool paired);
 
-// A waiting notification: the ring holds this color until the owner interacts with the
-// device, and the strip swells to it once.
+// Notifications: the ring holds this color while any is showing or waiting, and the strip
+// swells to it once for each that arrives.
 inline constexpr Color kNotificationColor { .red = 30, .green = 100, .blue = 255 };
 inline constexpr Animation kNotificationRing { .effect = Effect::solid, .color = kNotificationColor };
 // The strip's swell: up, hold, then back to its pattern, over this long.
@@ -62,16 +62,15 @@ public:
 
     // paired is events::paired() for the same status.
     Feedback(events::Status status, bool paired);
-    // Shows from the next render(), fading from what is showing then. Becoming unpaired
-    // also clears a waiting notification.
+    // Shows from the next render(), fading from what is showing then. While unpaired, no
+    // notification shows.
     void set_status(events::Status status, bool paired);
-    // Turns the ring to the notification color until acknowledge(), and swells the strip.
-    void notify(uint32_t now_ms);
-    // The owner touched, turned or pressed something: the notification has been seen.
-    void acknowledge();
-    bool waiting() const {
-        return waiting_;
+    // A notification is showing or waiting: the ring holds the notification color.
+    void set_waiting(bool waiting) {
+        waiting_ = waiting;
     }
+    // A notification arrived: the strip swells.
+    void notify(uint32_t now_ms);
     void render(uint32_t now_ms, std::span<Color> ring, std::span<Color> strip);
 
 private:

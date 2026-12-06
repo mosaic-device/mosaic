@@ -3,7 +3,6 @@
 #include "../store.hpp"
 #include "../../clock/service.hpp"
 #include "../../led_feedback/patterns.hpp"
-#include "../../led_feedback/service.hpp"
 #include "../../../ui/components/controls.hpp"
 #include "../../../ui/generated/design_tokens.h"
 
@@ -148,7 +147,7 @@ namespace {
     }
 
     // The one showing is done. The next one waiting opens in its place; after the last, the
-    // screen returns to Home and the lights to normal.
+    // screen returns to Home, and the ring, which follows the store, to normal.
     void finish() {
         const bool next = store::take(s_shown);
         const bool in_front = navigation::active() == navigation::Screen::notification;
@@ -158,7 +157,6 @@ namespace {
             s_opened = in_front || navigation::open(navigation::Screen::notification);
             return;
         }
-        led_feedback::acknowledge();
         if (in_front)
             navigation::back();
     }

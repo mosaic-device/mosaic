@@ -122,6 +122,7 @@ void no_pattern_exceeds_the_ceiling() {
     for (Status status : kStatuses) {
         for (bool paired : { false, true }) {
             Feedback feedback(status, paired);
+            feedback.set_waiting(true);
             feedback.notify(500);
             for (uint32_t t = 0; t < 10'000; t += 7) {
                 feedback.render(t, ring, strip);
@@ -180,7 +181,7 @@ void changes_crossfade_without_jumping() {
     assert(strip == steady);
 }
 
-void a_notification_waits_on_the_ring_until_acknowledged() {
+void the_ring_holds_while_notifications_wait() {
     Feedback feedback(Status::connected, true);
     Ring ring;
     Strip strip;
@@ -188,8 +189,8 @@ void a_notification_waits_on_the_ring_until_acknowledged() {
     feedback.render(kSettled, ring, strip);
     const Strip idle = strip;
 
+    feedback.set_waiting(true);
     feedback.notify(1000);
-    assert(feedback.waiting());
     feedback.render(1000, ring, strip);
     feedback.render(1000 + kSettled, ring, strip);
     assert(all(ring, kNotificationColor));
@@ -198,28 +199,27 @@ void a_notification_waits_on_the_ring_until_acknowledged() {
     assert(all(ring, kNotificationColor));
     assert(strip == idle);
 
-    feedback.acknowledge();
-    assert(!feedback.waiting());
+    feedback.set_waiting(false);
     feedback.render(600'000, ring, strip);
     feedback.render(600'000 + kSettled, ring, strip);
     assert(dark(ring));
 
     // While the server is out of reach, a waiting notification still wins the ring,
-    // and acknowledging it shows the trouble color again.
+    // and once none waits the trouble color shows again.
     feedback.set_status(Status::error, true);
-    feedback.notify(700'000);
+    feedback.set_waiting(true);
     feedback.render(700'000, ring, strip);
     feedback.render(700'000 + kSettled, ring, strip);
     assert(all(ring, kNotificationColor));
-    feedback.acknowledge();
+    feedback.set_waiting(false);
     feedback.render(700'000 + kSettled, ring, strip);
     feedback.render(700'000 + 2 * kSettled, ring, strip);
     assert(all(ring, pattern(Status::error, true).ring.color));
 
-    // Unpairing clears it.
+    // Nothing shows while unpaired, and the swell stops.
+    feedback.set_waiting(true);
     feedback.notify(800'000);
     feedback.set_status(Status::disconnected, false);
-    assert(!feedback.waiting());
     feedback.render(800'001, ring, strip);
     feedback.render(800'001 + kSwellMs + kSettled, ring, strip);
     assert(dark(ring) && dark(strip));
@@ -266,6 +266,7 @@ void times_may_wrap_around() {
     Ring ring;
     Strip strip;
     feedback.render(start, ring, strip);
+    feedback.set_waiting(true);
     feedback.notify(start);
     feedback.render(start + kSwellMs / 2, ring, strip); // Wrapped past zero.
     assert(all(strip, kNotificationColor));
@@ -282,7 +283,7 @@ int main() {
     each_status_means_one_thing();
     no_pattern_exceeds_the_ceiling();
     changes_crossfade_without_jumping();
-    a_notification_waits_on_the_ring_until_acknowledged();
+    the_ring_holds_while_notifications_wait();
     the_strip_swells_once_then_settles();
     times_may_wrap_around();
 }
