@@ -9,13 +9,24 @@
 namespace mosaic::features::notifications {
 
 // The most recent notifications, in RAM: enough to tell a resend from a new one and to show
-// what arrived. Not kept across a restart. Not thread-safe; the store adapter guards it.
+// each one in turn. A new one waits until it is taken to show, oldest first. Not kept across a
+// restart. Not thread-safe; the store adapter guards it.
 class Inbox {
 public:
     static constexpr size_t kCapacity = 16;
 
-    // Checks and keeps a notification. The oldest one makes room once the inbox is full.
+    // Checks and keeps a notification, waiting. The oldest one makes room once the inbox is
+    // full; ones already taken always go first, as they are the oldest, so a waiting one is
+    // dropped only when all of them are waiting.
     Receipt accept(const Notification& notification);
+    // How many are waiting their turn.
+    size_t waiting() const;
+    // Takes the one that has waited longest off the list, to show it. Null when none is
+    // waiting. Valid until the next accept().
+    const Notification* take();
+    // Nothing waits any more, such as when the device is unpaired. They are still known, so a
+    // resend is still a duplicate.
+    void clear_waiting();
     // The newest notification, or null when none has arrived.
     const Notification* latest() const;
     // Counts every notification stored, so a reader can tell a new one arrived.
@@ -25,8 +36,13 @@ public:
 
 private:
     bool holds(std::string_view id) const;
+    // Where the age-th oldest one is, from 0.
+    size_t slot(size_t age) const {
+        return (next_ + kCapacity - count_ + age) % kCapacity;
+    }
 
     std::array<Notification, kCapacity> items_ { };
+    std::array<bool, kCapacity> waiting_ { };
     size_t count_ = 0;
     // Where the next one goes; the newest is just before it.
     size_t next_ = 0;

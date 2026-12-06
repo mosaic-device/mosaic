@@ -99,6 +99,71 @@ void a_full_inbox_forgets_the_oldest() {
     assert(inbox.accept(make("n-0")) == Receipt::stored);
     assert(inbox.latest()->id_view() == "n-0");
 }
+void new_ones_wait_their_turn_oldest_first() {
+    Inbox inbox;
+    assert(inbox.waiting() == 0 && !inbox.take());
+    inbox.accept(make("n-1"));
+    inbox.accept(make("n-2"));
+    inbox.accept(make("n-3"));
+    // A resend or an invalid one doesn't join the list.
+    inbox.accept(make("n-2"));
+    inbox.accept(make(""));
+    assert(inbox.waiting() == 3);
+    assert(inbox.take()->id_view() == "n-1" && inbox.waiting() == 2);
+    // One that arrives meanwhile goes to the back.
+    inbox.accept(make("n-4"));
+    assert(inbox.take()->id_view() == "n-2");
+    assert(inbox.take()->id_view() == "n-3");
+    assert(inbox.take()->id_view() == "n-4");
+    assert(inbox.waiting() == 0 && !inbox.take());
+    // Ones already shown are still known.
+    assert(inbox.accept(make("n-3")) == Receipt::duplicate && inbox.waiting() == 0);
+}
+
+void too_many_waiting_drops_the_oldest() {
+    Inbox inbox;
+    // One already shown makes room before any waiting one.
+    inbox.accept(make("shown"));
+    inbox.take();
+    for (size_t i = 0; i < Inbox::kCapacity - 1; ++i)
+        inbox.accept(make("n-" + std::to_string(i)));
+    assert(inbox.waiting() == Inbox::kCapacity - 1);
+    inbox.accept(make("n-full"));
+    assert(inbox.waiting() == Inbox::kCapacity);
+    // Now every one is waiting, so the oldest goes and the rest carry on in order.
+    assert(inbox.accept(make("n-over")) == Receipt::stored);
+    assert(inbox.waiting() == Inbox::kCapacity);
+    assert(inbox.take()->id_view() == "n-1" && inbox.waiting() == Inbox::kCapacity - 1);
+    for (size_t i = 2; i < Inbox::kCapacity - 1; ++i)
+        assert(inbox.take()->id_view() == "n-" + std::to_string(i));
+    assert(inbox.take()->id_view() == "n-full");
+    assert(inbox.take()->id_view() == "n-over");
+    assert(!inbox.take());
+}
+
+void unpairing_clears_the_waiting_list() {
+    Inbox inbox;
+    inbox.accept(make("n-1"));
+    inbox.accept(make("n-2"));
+    inbox.clear_waiting();
+    assert(inbox.waiting() == 0 && !inbox.take());
+    assert(inbox.accept(make("n-1")) == Receipt::duplicate);
+    assert(inbox.accept(make("n-3")) == Receipt::stored && inbox.take()->id_view() == "n-3");
+}
+
+void the_store_shares_the_waiting_list() {
+    Notification out;
+    // The store is shared with the test before this one.
+    store::clear_waiting();
+    assert(store::waiting() == 0 && !store::take(out));
+    store::accept(make("w-1"));
+    store::accept(make("w-2"));
+    assert(store::waiting() == 2 && store::take(out) && out.id_view() == "w-1");
+    assert(store::waiting() == 1);
+    store::clear_waiting();
+    assert(store::waiting() == 0 && !store::take(out));
+}
+
 void the_store_shares_the_newest() {
     Notification out;
     uint32_t arrivals = 99;
@@ -160,7 +225,11 @@ int main() {
     action_fields_are_checked_before_storage();
     the_inbox_keeps_new_ones_and_spots_resends();
     a_full_inbox_forgets_the_oldest();
+    new_ones_wait_their_turn_oldest_first();
+    too_many_waiting_drops_the_oldest();
+    unpairing_clears_the_waiting_list();
     the_store_shares_the_newest();
+    the_store_shares_the_waiting_list();
     incoming_then_detail_or_dismissed();
     an_untouched_notification_times_out();
     the_newest_replaces_what_is_open();

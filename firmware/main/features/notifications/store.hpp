@@ -2,15 +2,25 @@
 
 #include "notification.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 // The device's notifications: one inbox shared by the connection, which adds to it, and the
-// screens, which show the newest. Any task.
+// screens, which show the waiting ones in turn. Any task.
 namespace mosaic::features::notifications::store {
 
 // Checks and keeps a notification; see Inbox::accept(). The caller confirms it to the server
 // and then announces a stored one with events::post_notification().
 Receipt accept(const Notification& notification);
+
+// How many are waiting their turn; see Inbox::waiting().
+size_t waiting();
+// Takes the one that has waited longest off the list and copies it to `out`, to show it.
+// False when none is waiting.
+bool take(Notification& out);
+// See Inbox::clear_waiting().
+void clear_waiting();
 
 // Copies the newest notification to `out`. False when none has arrived. `arrivals` counts
 // every one stored, so a reader can tell when a new one came in.

@@ -14,6 +14,25 @@ Receipt accept(const Notification& notification) {
     return s_inbox.accept(notification);
 }
 
+size_t waiting() {
+    const std::lock_guard lock(s_lock);
+    return s_inbox.waiting();
+}
+
+bool take(Notification& out) {
+    const std::lock_guard lock(s_lock);
+    const Notification* oldest = s_inbox.take();
+    if (!oldest)
+        return false;
+    out = *oldest;
+    return true;
+}
+
+void clear_waiting() {
+    const std::lock_guard lock(s_lock);
+    s_inbox.clear_waiting();
+}
+
 bool latest(Notification& out, uint32_t& arrivals) {
     const std::lock_guard lock(s_lock);
     arrivals = s_inbox.arrivals();
