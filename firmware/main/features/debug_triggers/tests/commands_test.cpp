@@ -1,6 +1,7 @@
 #include "../commands.hpp"
 
 #include "../../../events/bus.hpp"
+#include "../../notifications/inbox.hpp"
 #include "../../notifications/store.hpp"
 #include "../../settings/service.hpp"
 
@@ -74,6 +75,30 @@ int main() {
         assert(shown.id_view() == "debug-1");
         assert(stored::store::take(shown) && shown.id_view() == "debug-2");
         assert(!stored::store::take(shown));
+    }
+
+    // A burst sends several at once, numbered, chiming for the first only.
+    reset();
+    {
+        stored::Notification shown;
+        assert(run("trigger burst") == 0 && notifications == 5 && first_notifications == 1);
+        for (int i = 1; i <= 5; ++i)
+            assert(stored::store::take(shown) && shown.title_view() == "Sample " + std::to_string(i) + " of 5");
+        assert(!stored::store::take(shown));
+        assert(run("trigger burst 2") == 0 && notifications == 7 && first_notifications == 2);
+        stored::store::clear_waiting();
+        stored::store::take(shown);
+        // More than the device keeps: the oldest are dropped.
+        reset();
+        assert(run("trigger burst 20") == 0 && notifications == 20);
+        assert(stored::store::waiting() == stored::Inbox::kCapacity);
+        assert(stored::store::take(shown) && shown.title_view() == "Sample 5 of 20");
+        stored::store::clear_waiting();
+        stored::store::take(shown);
+        reset();
+        for (const char* bad : { "trigger burst 0", "trigger burst 33", "trigger burst x", "trigger burst 2 3" })
+            assert(run(bad) == 1);
+        assert(notifications == 0 && stored::store::waiting() == 0);
     }
     assert(run("  trigger\tconnected\r\n") == 0 && posted_status == events::Status::connected);
     assert(run("trigger error") == 0 && posted_status == events::Status::error);

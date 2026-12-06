@@ -15,30 +15,61 @@ namespace mosaic::features::debug_triggers {
 namespace {
     namespace events = mosaic::events;
 
-    // A notification as the server would send one, stored like one, with a new ID each time.
-    notifications::Notification sample() {
+    // A burst sends this many unless told otherwise, and at most kBurstMax: enough to fill the
+    // waiting list and drop the oldest.
+    constexpr long kBurstDefault = 5;
+    constexpr long kBurstMax = 32;
+
+    // A notification as the server would send one, stored and announced like one, with a new
+    // ID each time.
+    esp_err_t send_sample(const std::string& title, const char* text) {
         static unsigned count = 0;
         notifications::Notification n;
         notifications::copy_text(n.id, "debug-" + std::to_string(++count));
         notifications::copy_text(n.source, "Mosaic");
-        notifications::copy_text(n.title, "Sample notification");
-        notifications::copy_text(n.text, "Sent from the debug console. Notifications from the server look the same.");
+        notifications::copy_text(n.title, title);
+        notifications::copy_text(n.text, text);
         const std::time_t now = std::time(nullptr);
         n.occurred_at = now > 0 ? now : 1;
-        return n;
+        bool first = false;
+        notifications::store::accept(n, first);
+        return events::post_notification(first);
+    }
+
+    // Several at once, as GitHub often sends them, numbered so their order shows.
+    esp_err_t send_burst(long count) {
+        for (long i = 1; i <= count; ++i) {
+            const esp_err_t err = send_sample("Sample " + std::to_string(i) + " of " + std::to_string(count),
+                "One of several sent at once from the debug console. Each waits its turn, oldest first.");
+            if (err != ESP_OK)
+                return err;
+        }
+        return ESP_OK;
+    }
+
+    // The burst size, from 1 to kBurstMax. False for anything else.
+    bool parse_count(const char* text, long& count) {
+        char* end = nullptr;
+        count = std::strtol(text, &end, 10);
+        return *text != '\0' && *end == '\0' && count >= 1 && count <= kBurstMax;
     }
 
     int trigger(int argc, char** argv) {
         events::Status status;
+        long count = kBurstDefault;
         esp_err_t err;
         if (argc == 2 && std::strcmp(argv[1], "notification") == 0) {
-            bool first = false;
-            notifications::store::accept(sample(), first);
-            err = events::post_notification(first);
+            err = send_sample(
+                "Sample notification", "Sent from the debug console. Notifications from the server look the same.");
+        } else if ((argc == 2 || argc == 3) && std::strcmp(argv[1], "burst") == 0
+            && (argc == 2 || parse_count(argv[2], count))) {
+            err = send_burst(count);
         } else if (argc == 2 && events::parse(argv[1], status)) {
             err = events::set_status(status);
         } else {
-            std::printf("usage: trigger notification|pairing|connected|disconnected|error|update|reconnecting\n");
+            std::printf("usage: trigger notification|burst [1-%ld]|pairing|connected|disconnected|error|update|"
+                        "reconnecting\n",
+                kBurstMax);
             return 1;
         }
         if (err != ESP_OK) {
@@ -83,7 +114,8 @@ namespace {
 
     constexpr Command kCommands[] = {
         { "trigger",
-            "Post a notification, or set status: pairing, connected, disconnected, error, update or reconnecting",
+            "Post a notification, a burst of them, or set status: pairing, connected, disconnected, error, update "
+            "or reconnecting",
             "<event>", trigger },
         { "volume", "Show or set the saved cue volume (10-100)", "[10-100]", volume },
         { "mute", "Show or set the saved cue muting", "[on|off]", mute },
