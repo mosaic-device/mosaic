@@ -19,29 +19,31 @@ public:
     // dropped only when all of them are waiting.
     Receipt accept(const Notification& notification);
     // How many are waiting their turn.
-    size_t waiting() const;
+    size_t waiting() const {
+        return waiting_;
+    }
     // Takes the one that has waited longest off the list, to show it in place of the one
     // shown before. Null when none is waiting: nothing is showing any more. Valid until the
     // next accept().
     const Notification* take();
     // One is showing or waiting: the owner hasn't dealt with every one yet.
     bool pending() const {
-        return showing_ || waiting() > 0;
+        return showing_ || waiting_ > 0;
     }
     // Nothing waits any more, such as when the device is unpaired. They are still known, so a
     // resend is still a duplicate.
-    void clear_waiting();
+    void clear_waiting() {
+        waiting_ = 0;
+    }
 
 private:
     bool holds(std::string_view id) const;
-    // Where the age-th oldest one is, from 0.
-    size_t slot(size_t age) const {
-        return (next_ + kCapacity - count_ + age) % kCapacity;
-    }
 
     std::array<Notification, kCapacity> items_ { };
-    std::array<bool, kCapacity> waiting_ { };
     size_t count_ = 0;
+    // Each one is taken oldest first and arrives as the newest, so the waiting ones are
+    // always the newest this many.
+    size_t waiting_ = 0;
     // Where the next one goes; the newest is just before it.
     size_t next_ = 0;
     bool showing_ = false;
