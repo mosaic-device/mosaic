@@ -16,9 +16,11 @@ Receipt accept(const Notification& notification);
 
 // How many are waiting their turn; see Inbox::waiting().
 size_t waiting();
-// Takes the one that has waited longest off the list and copies it to `out`, to show it.
-// False when none is waiting.
+// Takes the one that has waited longest off the list and copies it to `out`, to show it in
+// place of the one shown before. False when none is waiting: nothing is showing any more.
 bool take(Notification& out);
+// One is showing or waiting; see Inbox::pending().
+bool pending();
 // See Inbox::clear_waiting().
 void clear_waiting();
 

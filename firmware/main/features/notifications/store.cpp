@@ -28,6 +28,11 @@ bool take(Notification& out) {
     return true;
 }
 
+bool pending() {
+    const std::lock_guard lock(s_lock);
+    return s_inbox.pending();
+}
+
 void clear_waiting() {
     const std::lock_guard lock(s_lock);
     s_inbox.clear_waiting();

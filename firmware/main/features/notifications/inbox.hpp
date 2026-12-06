@@ -21,9 +21,14 @@ public:
     Receipt accept(const Notification& notification);
     // How many are waiting their turn.
     size_t waiting() const;
-    // Takes the one that has waited longest off the list, to show it. Null when none is
-    // waiting. Valid until the next accept().
+    // Takes the one that has waited longest off the list, to show it in place of the one
+    // shown before. Null when none is waiting: nothing is showing any more. Valid until the
+    // next accept().
     const Notification* take();
+    // One is showing or waiting: the owner hasn't dealt with every one yet.
+    bool pending() const {
+        return showing_ || waiting() > 0;
+    }
     // Nothing waits any more, such as when the device is unpaired. They are still known, so a
     // resend is still a duplicate.
     void clear_waiting();
@@ -47,6 +52,7 @@ private:
     // Where the next one goes; the newest is just before it.
     size_t next_ = 0;
     uint32_t arrivals_ = 0;
+    bool showing_ = false;
 };
 
 } // namespace mosaic::features::notifications

@@ -34,9 +34,11 @@ const Notification* Inbox::take() {
         const size_t at = slot(age);
         if (waiting_[at]) {
             waiting_[at] = false;
+            showing_ = true;
             return &items_[at];
         }
     }
+    showing_ = false;
     return nullptr;
 }
 

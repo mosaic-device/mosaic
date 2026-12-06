@@ -120,6 +120,27 @@ void new_ones_wait_their_turn_oldest_first() {
     assert(inbox.accept(make("n-3")) == Receipt::duplicate && inbox.waiting() == 0);
 }
 
+void pending_until_none_shows_or_waits() {
+    Inbox inbox;
+    assert(!inbox.pending());
+    inbox.accept(make("n-1"));
+    inbox.accept(make("n-2"));
+    assert(inbox.pending());
+    inbox.take();
+    inbox.take();
+    // The last one is still showing.
+    assert(inbox.waiting() == 0 && inbox.pending());
+    // Taking again finds none: it is done.
+    assert(!inbox.take() && !inbox.pending());
+    // Cleared ones aren't pending, but one showing still is until it's done.
+    inbox.accept(make("n-3"));
+    inbox.accept(make("n-4"));
+    inbox.take();
+    inbox.clear_waiting();
+    assert(inbox.pending());
+    assert(!inbox.take() && !inbox.pending());
+}
+
 void too_many_waiting_drops_the_oldest() {
     Inbox inbox;
     // One already shown makes room before any waiting one.
@@ -159,9 +180,10 @@ void the_store_shares_the_waiting_list() {
     store::accept(make("w-1"));
     store::accept(make("w-2"));
     assert(store::waiting() == 2 && store::take(out) && out.id_view() == "w-1");
-    assert(store::waiting() == 1);
+    assert(store::waiting() == 1 && store::pending());
     store::clear_waiting();
-    assert(store::waiting() == 0 && !store::take(out));
+    assert(store::waiting() == 0 && store::pending());
+    assert(!store::take(out) && !store::pending());
 }
 
 void the_store_shares_the_newest() {
@@ -230,6 +252,7 @@ int main() {
     the_inbox_keeps_new_ones_and_spots_resends();
     a_full_inbox_forgets_the_oldest();
     new_ones_wait_their_turn_oldest_first();
+    pending_until_none_shows_or_waits();
     too_many_waiting_drops_the_oldest();
     unpairing_clears_the_waiting_list();
     the_store_shares_the_newest();
