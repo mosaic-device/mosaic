@@ -176,46 +176,50 @@ void the_store_shares_the_newest() {
 void incoming_then_detail_or_dismissed() {
     using View = Flow::View;
     Flow flow;
-    assert(flow.view() == View::none && !flow.open_detail());
-    flow.arrived(1'000);
-    assert(flow.view() == View::incoming);
+    assert(!flow.start(0, false) && flow.view() == View::none && !flow.open_detail());
+    assert(flow.start(1'000, true) && flow.view() == View::incoming);
     // View opens the detail, which stays however long it's open.
     assert(flow.open_detail() && flow.view() == View::detail);
     assert(!flow.open_detail());
-    assert(!flow.tick(1'000 + 10 * Flow::kIncomingMs) && flow.view() == View::detail);
-    // Back from the detail.
-    flow.dismiss();
-    assert(flow.view() == View::none);
+    assert(!flow.timed_out(1'000 + 10 * Flow::kIncomingMs));
+    // Back from the detail, with nothing else waiting.
+    assert(!flow.finish(2'000, false) && flow.view() == View::none);
     // Not now.
-    flow.arrived(2'000);
-    flow.dismiss();
-    assert(flow.view() == View::none && !flow.tick(1'000'000));
+    assert(flow.start(3'000, true));
+    assert(!flow.finish(4'000, false) && flow.view() == View::none && !flow.timed_out(1'000'000));
+    // Nothing to finish.
+    assert(!flow.finish(5'000, true) && flow.view() == View::none);
 }
 
 void an_untouched_notification_times_out() {
     Flow flow;
-    flow.arrived(5'000);
-    assert(!flow.tick(5'000 + Flow::kIncomingMs - 1));
-    assert(flow.tick(5'000 + Flow::kIncomingMs) && flow.view() == Flow::View::none);
-    // Only once.
-    assert(!flow.tick(5'000 + Flow::kIncomingMs + 1));
+    flow.start(5'000, true);
+    assert(!flow.timed_out(5'000 + Flow::kIncomingMs - 1));
+    assert(flow.timed_out(5'000 + Flow::kIncomingMs));
+    assert(!flow.finish(5'000 + Flow::kIncomingMs, false) && !flow.timed_out(5'000 + Flow::kIncomingMs + 1));
     // Across the clock wrapping around.
-    flow.arrived(0xFFFF'F000);
-    assert(!flow.tick(0x0000'0100));
-    assert(flow.tick(0xFFFF'F000 + Flow::kIncomingMs));
+    flow.start(0xFFFF'F000, true);
+    assert(!flow.timed_out(0x0000'0100));
+    assert(flow.timed_out(0xFFFF'F000 + Flow::kIncomingMs));
 }
 
-void the_newest_replaces_what_is_open() {
+void new_ones_wait_until_the_open_one_is_done() {
+    using View = Flow::View;
     Flow flow;
-    flow.arrived(0);
+    flow.start(0, true);
     flow.open_detail();
-    // Another arrives while reading: it shows, and gets its own full time.
-    flow.arrived(20'000);
-    assert(flow.view() == Flow::View::incoming);
-    assert(!flow.tick(20'000 + Flow::kIncomingMs - 1));
-    flow.arrived(40'000);
-    assert(!flow.tick(20'000 + Flow::kIncomingMs));
-    assert(flow.tick(40'000 + Flow::kIncomingMs));
+    // More arrive while reading: the detail stays.
+    assert(!flow.start(10'000, true) && flow.view() == View::detail);
+    // Back opens the next on the incoming view, with its own full time.
+    assert(flow.finish(20'000, true) && flow.view() == View::incoming);
+    assert(!flow.timed_out(20'000 + Flow::kIncomingMs - 1));
+    // Timing out finishes it and opens the next.
+    assert(flow.timed_out(20'000 + Flow::kIncomingMs));
+    assert(flow.finish(20'000 + Flow::kIncomingMs, true) && flow.view() == View::incoming);
+    assert(!flow.timed_out(20'000 + Flow::kIncomingMs + 1));
+    assert(flow.finish(60'000, true));
+    // The last one closes the screen.
+    assert(!flow.finish(70'000, false) && flow.view() == View::none);
 }
 } // namespace
 
@@ -232,6 +236,6 @@ int main() {
     the_store_shares_the_waiting_list();
     incoming_then_detail_or_dismissed();
     an_untouched_notification_times_out();
-    the_newest_replaces_what_is_open();
+    new_ones_wait_until_the_open_one_is_done();
     std::puts("Notification tests passed");
 }

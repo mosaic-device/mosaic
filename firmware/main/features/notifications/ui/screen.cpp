@@ -28,8 +28,8 @@ namespace {
     constexpr int kTitleWidth = 960;
 
     Flow s_flow;
-    uint32_t s_seen_arrivals = 0;
-    // The notification on screen: a copy, so the store can take the next one meanwhile.
+    // The notification on screen, taken off the waiting list: a copy, so the store can keep
+    // the next ones meanwhile.
     Notification s_shown;
     std::time_t s_aged_at = -1;
     // The screen has come to the front for the notification showing. Until it has, the
@@ -135,17 +135,27 @@ namespace {
 #endif
     }
 
-    // Leaves the notification and returns to Home.
-    void close() {
-        s_flow.dismiss();
-        navigation::back();
+    // The one showing is done. The next one waiting opens in its place; after the last, the
+    // screen returns to Home and the lights to normal.
+    void finish() {
+        const bool next = store::take(s_shown);
+        const bool in_front = navigation::active() == navigation::Screen::notification;
+        if (s_flow.finish(lv_tick_get(), next)) {
+            render();
+            // Left another way, such as Back: open again for the next one.
+            s_opened = in_front || navigation::open(navigation::Screen::notification);
+            return;
+        }
+        led_feedback::acknowledge();
+        if (in_front)
+            navigation::back();
     }
     void on_view(components::Request, void*) {
         if (s_flow.open_detail())
             render();
     }
     void on_close(components::Request, void*) {
-        close();
+        finish();
     }
 
     void create_incoming(lv_obj_t* container) {
@@ -220,9 +230,6 @@ namespace {
         components::allow_focus_overflow(container);
         create_incoming(container);
         create_detail(container);
-        Notification ignored;
-        // Only what arrives from now on opens the screen.
-        store::latest(ignored, s_seen_arrivals);
         show(s_incoming.panel, false);
         show(s_detail.panel, false);
         return s_incoming.view && s_detail.back;
@@ -231,30 +238,26 @@ namespace {
     // Every UI tick.
     void update(void*) {
         const uint32_t now = lv_tick_get();
-        uint32_t arrivals = 0;
-        Notification newest;
-        const bool any = store::latest(newest, arrivals);
-        if (arrivals != s_seen_arrivals && any) {
-            s_seen_arrivals = arrivals;
-            s_shown = newest;
-            s_flow.arrived(now);
-            s_opened = navigation::active() == navigation::Screen::notification;
-            render();
-        }
-        const bool in_front = navigation::active() == navigation::Screen::notification;
-        if (s_flow.view() != Flow::View::none && !in_front) {
+        if (s_flow.view() != Flow::View::none && navigation::active() != navigation::Screen::notification) {
             // Left another way, such as Back or setup taking over; or still waiting to open,
             // which works once Home or Settings shows.
             if (s_opened)
-                s_flow.dismiss();
+                finish();
             else
                 s_opened = navigation::open(navigation::Screen::notification);
         }
-        // An untouched notification closes; one that never got to open just stops waiting.
-        if (s_flow.tick(now)) {
-            led_feedback::acknowledge();
-            if (in_front)
-                navigation::back();
+        // An untouched notification finishes, even one that never got to open.
+        if (s_flow.timed_out(now))
+            finish();
+        // Nothing showing: the one that has waited longest opens.
+        if (s_flow.start(now, store::waiting() > 0)) {
+            if (store::take(s_shown)) {
+                render();
+                s_opened = navigation::open(navigation::Screen::notification);
+            } else {
+                // Cleared in the meantime, by unpairing.
+                s_flow.finish(now, false);
+            }
         }
         // Keep "2 min ago" current while it's showing.
         if (s_flow.view() != Flow::View::none && std::time(nullptr) != s_aged_at) {
