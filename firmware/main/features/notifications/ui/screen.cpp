@@ -8,6 +8,7 @@
 #include "../../../ui/generated/design_tokens.h"
 
 #include <array>
+#include <cstddef>
 #include <ctime>
 #include <string>
 
@@ -32,6 +33,8 @@ namespace {
     // the next ones meanwhile.
     Notification s_shown;
     std::time_t s_aged_at = -1;
+    // How many more the incoming view says are waiting.
+    size_t s_more = 0;
     // The screen has come to the front for the notification showing. Until it has, the
     // notification waits, such as behind the pairing confirmation.
     bool s_opened = false;
@@ -41,6 +44,7 @@ namespace {
         lv_obj_t* meta = nullptr;
         lv_obj_t* title = nullptr;
         lv_obj_t* view = nullptr;
+        lv_obj_t* more = nullptr;
     } s_incoming;
     struct Detail {
         lv_obj_t* panel = nullptr;
@@ -112,6 +116,13 @@ namespace {
         }
     }
 
+    // "2 more waiting" under the glance, or nothing when this is the last.
+    void render_more() {
+        s_more = store::waiting();
+        const std::string more = s_more == 0 ? "" : std::to_string(s_more) + " more waiting";
+        lv_label_set_text(s_incoming.more, more.c_str());
+    }
+
     void render() {
         const Flow::View view = s_flow.view();
         show(s_incoming.panel, view == Flow::View::incoming);
@@ -123,6 +134,7 @@ namespace {
         lv_label_set_text(s_detail.text, std::string(s_shown.text_view()).c_str());
         show(s_detail.text, !s_shown.text_view().empty());
         render_age();
+        render_more();
         s_aged_at = std::time(nullptr);
         // Each view starts on its first control: View, or Back.
         lv_obj_t* first = view == Flow::View::detail ? s_detail.back : s_incoming.view;
@@ -188,7 +200,13 @@ namespace {
             lv_obj_set_width(label, LV_SIZE_CONTENT);
             lv_obj_center(label);
         }
-        s_incoming = { .panel = panel, .meta = meta, .title = title, .view = view };
+        // Pinned to the bottom, out of the glance's layout, so the glance stays centered and
+        // never moves when the count appears.
+        auto* more = components::text(panel, "", styles::Text::body, true);
+        lv_obj_add_flag(more, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_set_width(more, LV_SIZE_CONTENT);
+        lv_obj_align(more, LV_ALIGN_BOTTOM_MID, 0, -TOKEN_SPACE_12);
+        s_incoming = { .panel = panel, .meta = meta, .title = title, .view = view, .more = more };
     }
 
     void create_detail(lv_obj_t* container) {
@@ -259,6 +277,9 @@ namespace {
                 s_flow.finish(now, false);
             }
         }
+        // Count ones that arrive while it's showing.
+        if (s_flow.view() == Flow::View::incoming && store::waiting() != s_more)
+            render_more();
         // Keep "2 min ago" current while it's showing.
         if (s_flow.view() != Flow::View::none && std::time(nullptr) != s_aged_at) {
             s_aged_at = std::time(nullptr);
