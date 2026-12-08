@@ -39,6 +39,12 @@ builder.Services.AddSingleton<IIntegrationProvider, GitHubDeviceLogin>();
 builder.Services.AddHttpClient(GitHubDeviceLogin.ClientName, client => client.Timeout = Timeout.InfiniteTimeSpan)
     .RemoveAllLoggers()
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<GitHubActivityClient>();
+builder.Services.AddSingleton<GitHubActivityStore>();
+builder.Services.AddHostedService<GitHubActivityPoller>();
+builder.Services.AddHttpClient(GitHubActivityClient.Name, client => client.Timeout = Timeout.InfiniteTimeSpan)
+    .RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 var app = builder.Build();
 
 // Resolve configuration-backed services now so a misconfiguration fails at startup, not on first request.

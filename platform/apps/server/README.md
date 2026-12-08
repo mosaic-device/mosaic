@@ -341,6 +341,18 @@ SSO, and Actions notification settings, see
 If Disconnect reports that revocation could not be confirmed, remove Mosaic in
 [GitHub application settings](https://github.com/settings/applications).
 
+### GitHub activity polling
+
+A connected account is checked at the interval GitHub requests, normally once a minute. Mosaic
+reads both read and unread threads without changing their read state. If GitHub is down or
+rate-limits requests, polling backs off. If GitHub rejects the token, polling stops and the admin
+API reports that the connection needs attention.
+
+The server stores newly discovered review requests and failed workflow attempts in SQLite.
+Activity must occur after the account was connected and within the last three hours. Reauthorizing
+the same account preserves discovery history. Disconnecting or switching accounts clears it.
+See [Finding new activity](https://github.com/mosaic-device/mosaic/wiki/GitHub-Integration#4-finding-new-activity).
+
 ## Queued integration notifications
 
 Integration producers submit a batch to `NotificationQueue` with stable notification IDs, an
