@@ -78,6 +78,32 @@ public sealed class MosaicDatabase
                 rejected INTEGER NOT NULL CHECK (rejected IN (0, 1))
             ) STRICT;
             """),
+        new(6, "github_activity", """
+            CREATE TABLE github_poll_state (
+                integration_id TEXT PRIMARY KEY REFERENCES integrations (id) ON DELETE CASCADE,
+                last_scan INTEGER,
+                next_poll INTEGER NOT NULL,
+                interval INTEGER NOT NULL
+            ) STRICT;
+
+            CREATE TABLE github_activity (
+                integration_id TEXT NOT NULL REFERENCES integrations (id) ON DELETE CASCADE,
+                event_id TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                occurred_at INTEGER NOT NULL,
+                repository TEXT NOT NULL,
+                title TEXT NOT NULL,
+                pull_number INTEGER,
+                author TEXT,
+                branch TEXT,
+                PRIMARY KEY (integration_id, event_id)
+            ) STRICT;
+
+            CREATE INDEX github_activity_time ON github_activity (integration_id, occurred_at, event_id);
+            """),
+        new(7, "github_thread_state", """
+            ALTER TABLE github_poll_state ADD COLUMN threads TEXT NOT NULL DEFAULT '[]';
+            """),
     ];
 
     /// <summary>How long a statement waits for another connection's lock unless told otherwise.</summary>

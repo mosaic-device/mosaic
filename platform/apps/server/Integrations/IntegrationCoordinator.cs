@@ -5,7 +5,7 @@ namespace Mosaic.Server.Integrations;
 
 internal enum ConnectKind { Snapshot, Connected, Unavailable }
 internal sealed record ConnectReply(ConnectKind Kind, IntegrationView? View = null);
-internal sealed record IntegrationCredential(string Token, string Generation, long ConnectedAt)
+internal sealed record IntegrationCredential(string Token, string Generation, long ConnectedAt, string AccountId)
 {
     public override string ToString() => nameof(IntegrationCredential);
 }
@@ -25,6 +25,7 @@ internal sealed partial class IntegrationCoordinator(
     private readonly Dictionary<string, State> _states = providers.ToDictionary(provider => provider.Id, provider => new State(provider),
         StringComparer.Ordinal);
     private readonly HashSet<Attempt> _running = [];
+    private TaskCompletionSource _githubCredentialChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     Task IHostedService.StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -126,6 +127,7 @@ internal sealed partial class IntegrationCoordinator(
             {
                 stored = store.Read(provider.Id);
                 notifications.Purge(provider.Id, (connection, transaction) => IntegrationStore.Delete(connection, transaction, provider.Id));
+                SignalCredentialChange(provider.Id);
                 state.LastAttempt = null;
                 // Built from the committed delete, not reread: a failed read here would skip the revoke below,
                 // and a retry would then find nothing to revoke.
@@ -150,8 +152,26 @@ internal sealed partial class IntegrationCoordinator(
         lock (_gate)
         {
             return store.Read(id) is { Rejected: false } stored && protection.Decrypt(id, stored.Credential) is { } token
-                ? new(token, stored.Generation, stored.ConnectedAt)
+                ? new(token, stored.Generation, stored.ConnectedAt, stored.AccountId)
                 : null;
+        }
+    }
+
+    internal (IntegrationCredential? Credential, Task Changed) WatchGitHubCredential()
+    {
+        lock (_gate)
+        {
+            return (ReadCredential("github"), _githubCredentialChanged.Task);
+        }
+    }
+
+    private void SignalCredentialChange(string id)
+    {
+        if (id == "github")
+        {
+            var previous = _githubCredentialChanged;
+            _githubCredentialChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            previous.TrySetResult();
         }
     }
 
@@ -159,7 +179,12 @@ internal sealed partial class IntegrationCoordinator(
     {
         lock (_gate)
         {
-            return store.Reject(id, generation);
+            if (!store.Reject(id, generation))
+            {
+                return false;
+            }
+            SignalCredentialChange(id);
+            return true;
         }
     }
 
@@ -257,12 +282,16 @@ internal sealed partial class IntegrationCoordinator(
                                 if (changedAccount)
                                 {
                                     notifications.Purge(provider.Id, (connection, transaction) =>
-                                        IntegrationStore.Save(connection, transaction, provider.Id, next));
+                                    {
+                                        IntegrationStore.Delete(connection, transaction, provider.Id);
+                                        IntegrationStore.Save(connection, transaction, provider.Id, next);
+                                    });
                                 }
                                 else
                                 {
                                     store.Save(provider.Id, next);
                                 }
+                                SignalCredentialChange(provider.Id);
                                 orphan = null;
                                 EndLocked(state, null);
                             }

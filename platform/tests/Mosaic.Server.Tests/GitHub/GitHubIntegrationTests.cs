@@ -463,7 +463,12 @@ public sealed class GitHubIntegrationTests
             }
         },
         directory,
-        services => services.AddHttpClient(GitHubDeviceLogin.ClientName).ConfigurePrimaryHttpMessageHandler(() => script));
+        services =>
+        {
+            services.AddHttpClient(GitHubDeviceLogin.ClientName).ConfigurePrimaryHttpMessageHandler(() => script);
+            var activity = services.Single(service => service.ImplementationType == typeof(GitHubActivityPoller));
+            services.Remove(activity);
+        });
 
     private static async Task<JsonElement> DriveAsync(HttpClient client, DeviceApiFactory factory, string session, string expected)
     {
@@ -504,12 +509,20 @@ public sealed class GitHubIntegrationTests
         return Fixture(fixture, raw => raw.Replace("REDACTED", Token));
     }
 
-    private static HttpResponseMessage Fixture(string name, Func<string, string>? fill = null)
+    internal static HttpResponseMessage Fixture(string name, Func<string, string>? fill = null)
     {
         using var json = JsonDocument.Parse(File.ReadAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "GitHub", "Responses", name)));
         var record = json.RootElement;
         var body = record.TryGetProperty("body", out var value) ? value.GetRawText() : "{}";
-        return Json((HttpStatusCode)record.GetProperty("status").GetInt32(), fill?.Invoke(body) ?? body);
+        var response = Json((HttpStatusCode)record.GetProperty("status").GetInt32(), fill?.Invoke(body) ?? body);
+        if (record.TryGetProperty("headers", out var headers))
+        {
+            foreach (var header in headers.EnumerateObject())
+            {
+                response.Headers.TryAddWithoutValidation(header.Name, header.Value.GetString());
+            }
+        }
+        return response;
     }
 
     private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
