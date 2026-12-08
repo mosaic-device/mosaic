@@ -273,8 +273,140 @@ public sealed class GitHubIntegrationTests
         Assert.Equal(0, queue.Purge("github"));
     }
 
-    private static DeviceApiFactory Factory(Script script, string? directory = null) => new(
-        settings => settings["Integrations:CredentialKey"] = Convert.ToBase64String(new byte[32]), directory,
+    [Fact]
+    public async Task FailedWaitsReportFailedAndRevokeATokenWhoseAccountCannotBeRead()
+    {
+        var script = new Script();
+        var revoked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        script.Add((request, _) => CodeAsync(request));
+        script.Add((_, _) => Task.FromResult(Json(HttpStatusCode.BadRequest, """{"error":"device_flow_disabled"}""")));
+        script.Add((request, _) => CodeAsync(request));
+        script.Add((request, _) => TokenAsync(request, "token-granted.json"));
+        script.Add((request, _) =>
+        {
+            Assert.Equal("/user", request.RequestUri!.AbsolutePath);
+            return Task.FromResult(Json(HttpStatusCode.Unauthorized, """{"message":"Bad credentials"}"""));
+        });
+        script.Add(async (request, _) =>
+        {
+            Assert.Equal("/credentials/revoke", request.RequestUri!.AbsolutePath);
+            Assert.Contains(Token, await request.Content!.ReadAsStringAsync());
+            revoked.SetResult();
+            return Fixture("revoke-token.json");
+        });
+        await using var factory = Factory(script);
+        var admin = await factory.SignInAsync();
+        using var client = factory.CreateClient();
+
+        Assert.Equal("waiting", Status((await Call(client, HttpMethod.Post, Path + "/connect", admin)).Body));
+        var unknownError = await DriveAsync(client, factory, admin, "not_connected");
+        Assert.Equal("failed", unknownError.GetProperty("lastAttempt").GetString());
+
+        Assert.Equal("waiting", Status((await Call(client, HttpMethod.Post, Path + "/connect", admin)).Body));
+        var unreadableAccount = await DriveAsync(client, factory, admin, "not_connected");
+        Assert.Equal("failed", unreadableAccount.GetProperty("lastAttempt").GetString());
+        await revoked.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Null(factory.Services.GetRequiredService<IntegrationCoordinator>().ReadCredential("github"));
+        Assert.DoesNotContain(factory.Logs, log => log.Contains(Token) || log.Contains(SecretCode));
+    }
+
+    [Fact]
+    public async Task ConnectWithoutACredentialKeyFailsBeforeCallingGitHub()
+    {
+        // The response code follows the Admin API Contract §6 decision on a missing key (#185).
+        var script = new Script();
+        await using var factory = Factory(script, credentialKey: false);
+        var admin = await factory.SignInAsync();
+        using var client = factory.CreateClient();
+        var result = await Call(client, HttpMethod.Post, Path + "/connect", admin);
+        Assert.Equal(HttpStatusCode.BadGateway, result.Status);
+        Assert.Equal("integration_unavailable", result.Body.GetProperty("code").GetString());
+        var current = await Call(client, HttpMethod.Get, Path, admin);
+        Assert.Equal("not_connected", Status(current.Body));
+        Assert.False(current.Body.GetProperty("integration").TryGetProperty("lastAttempt", out _));
+        Assert.Equal(0, script.Calls);
+    }
+
+    [Fact]
+    public async Task UnexpectedErrorsEndTheAttemptSoConnectCanBeRetried()
+    {
+        var script = new Script();
+        script.Add((_, _) => throw new InvalidOperationException("unexpected before the code"));
+        script.Add((request, _) => CodeAsync(request));
+        script.Add((_, _) => throw new InvalidOperationException("unexpected while waiting"));
+        script.Add((request, _) => CodeAsync(request));
+        await using var factory = Factory(script);
+        var admin = await factory.SignInAsync();
+        using var client = factory.CreateClient();
+
+        var beforeCode = await Call(client, HttpMethod.Post, Path + "/connect", admin);
+        Assert.Equal(HttpStatusCode.BadGateway, beforeCode.Status);
+        Assert.Equal("integration_unavailable", beforeCode.Body.GetProperty("code").GetString());
+        var current = await Call(client, HttpMethod.Get, Path, admin);
+        Assert.Equal("not_connected", Status(current.Body));
+        Assert.False(current.Body.GetProperty("integration").TryGetProperty("lastAttempt", out _));
+
+        Assert.Equal("waiting", Status((await Call(client, HttpMethod.Post, Path + "/connect", admin)).Body));
+        var whileWaiting = await DriveAsync(client, factory, admin, "not_connected");
+        Assert.Equal("failed", whileWaiting.GetProperty("lastAttempt").GetString());
+
+        Assert.Equal("waiting", Status((await Call(client, HttpMethod.Post, Path + "/connect", admin)).Body));
+        Assert.Equal(4, script.Calls);
+    }
+
+    [Fact]
+    public async Task ADisconnectThatFailsLocallyStillEndsTheWaitAndKeepsTheCredential()
+    {
+        var script = new Script();
+        script.Add((request, _) => CodeAsync(request));
+        script.Add((request, _) => TokenAsync(request, "token-granted.json"));
+        script.Add((_, _) => Task.FromResult(Json(HttpStatusCode.OK, """{"id":42,"login":"octocat"}""")));
+        script.Add((request, _) => CodeAsync(request));
+        await using var factory = Factory(script);
+        var admin = await factory.SignInAsync();
+        using var client = factory.CreateClient();
+        await Call(client, HttpMethod.Post, Path + "/connect", admin);
+        await DriveAsync(client, factory, admin, "connected");
+        var coordinator = factory.Services.GetRequiredService<IntegrationCoordinator>();
+        Assert.True(coordinator.MarkCredentialRejected("github", coordinator.ReadCredential("github")!.Generation));
+        Assert.Equal("waiting", Status((await Call(client, HttpMethod.Post, Path + "/connect", admin)).Body));
+
+        Execute(factory, "ALTER TABLE pending_notifications RENAME TO pending_notifications_unavailable");
+        Assert.Equal(HttpStatusCode.InternalServerError, (await Call(client, HttpMethod.Post, Path + "/disconnect", admin)).Status);
+        var kept = await Call(client, HttpMethod.Get, Path, admin);
+        Assert.Equal("needs_attention", Status(kept.Body));
+        Assert.Equal("octocat", kept.Body.GetProperty("integration").GetProperty("account").GetProperty("name").GetString());
+        for (var tick = 0; tick < 6; tick++)
+        {
+            factory.Time.Advance(TimeSpan.FromSeconds(5));
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+        Assert.Equal(4, script.Calls);
+
+        Execute(factory, "ALTER TABLE pending_notifications_unavailable RENAME TO pending_notifications");
+        var retried = await Call(client, HttpMethod.Post, Path + "/disconnect", admin);
+        Assert.Equal("not_connected", Status(retried.Body));
+        Assert.True(retried.Body.GetProperty("revoked").GetBoolean());
+        Assert.Equal(4, script.Calls);
+    }
+
+    private static void Execute(DeviceApiFactory factory, string sql)
+    {
+        using var connection = factory.Services.GetRequiredService<MosaicDatabase>().OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private static DeviceApiFactory Factory(Script script, string? directory = null, bool credentialKey = true) => new(
+        settings =>
+        {
+            if (credentialKey)
+            {
+                settings["Integrations:CredentialKey"] = Convert.ToBase64String(new byte[32]);
+            }
+        },
+        directory,
         services => services.AddHttpClient(GitHubDeviceLogin.ClientName).ConfigurePrimaryHttpMessageHandler(() => script));
 
     private static async Task<JsonElement> DriveAsync(HttpClient client, DeviceApiFactory factory, string session, string expected)

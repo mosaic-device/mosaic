@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.Data.Sqlite;
 using Mosaic.Server.Devices;
 
 namespace Mosaic.Server.Integrations;
@@ -120,9 +119,22 @@ internal sealed partial class IntegrationCoordinator(
         lock (_gate)
         {
             var state = _states[provider.Id];
-            stored = store.Read(provider.Id);
-            notifications.Purge(provider.Id, (connection, transaction) => IntegrationStore.Delete(connection, transaction, provider.Id));
-            result = EndLocked(state, null);
+            // End the wait before touching the database, so a failure below still keeps a late token out.
+            // If the database work fails, the stored credential is untouched and Disconnect can be retried.
+            var attempt = Detach(state);
+            try
+            {
+                stored = store.Read(provider.Id);
+                notifications.Purge(provider.Id, (connection, transaction) => IntegrationStore.Delete(connection, transaction, provider.Id));
+                state.LastAttempt = null;
+                result = DurableView(state);
+            }
+            catch
+            {
+                attempt?.Ready.TrySetResult(new(ConnectKind.Unavailable));
+                throw;
+            }
+            attempt?.Ready.TrySetResult(new(ConnectKind.Snapshot, result));
         }
 
         var revoked = stored is null or { Rejected: true }
@@ -177,12 +189,18 @@ internal sealed partial class IntegrationCoordinator(
     private IntegrationView EndLocked(State state, string? reason)
     {
         var view = DurableView(state) with { LastAttempt = reason };
+        state.LastAttempt = reason;
+        Detach(state)?.Ready.TrySetResult(new(ConnectKind.Snapshot, view));
+        return view;
+    }
+
+    /// <summary>Stops the current wait so its poller exits and no late token can be installed.</summary>
+    private static Attempt? Detach(State state)
+    {
         var attempt = state.Attempt;
         state.Attempt = null;
-        state.LastAttempt = reason;
         attempt?.Ended.TrySetResult();
-        attempt?.Ready.TrySetResult(new(ConnectKind.Snapshot, view));
-        return view;
+        return attempt;
     }
 
     private async Task RunAsync(State state, Attempt attempt)
@@ -276,15 +294,18 @@ internal sealed partial class IntegrationCoordinator(
         catch (OperationCanceledException) when (lifetime.ApplicationStopping.IsCancellationRequested)
         {
         }
-        catch (SqliteException)
+        catch (Exception ex)
         {
-            LogFailure(provider.Id, "credential persistence");
+            // Only the exception type is logged: messages from lower layers aren't checked for credentials.
+            LogUnexpected(provider.Id, ex.GetType().Name);
             lock (_gate)
             {
                 if (ReferenceEquals(state.Attempt, attempt))
                 {
-                    state.Attempt = null;
-                    state.LastAttempt = "failed";
+                    // Settled without reading the database, which may be what failed. A connect still waiting
+                    // for its code gets 502, which never started a wait; a published wait ends as failed.
+                    state.LastAttempt = attempt.Ready.Task.IsCompleted ? "failed" : null;
+                    Detach(state);
                     attempt.Ready.TrySetResult(new(ConnectKind.Unavailable));
                 }
             }
@@ -403,4 +424,7 @@ internal sealed partial class IntegrationCoordinator(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Integration {IntegrationId} failed at {Stage}")]
     private partial void LogFailure(string integrationId, string stage);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Integration {IntegrationId} connect attempt failed unexpectedly with {ExceptionType}")]
+    private partial void LogUnexpected(string integrationId, string exceptionType);
 }
