@@ -394,7 +394,6 @@ public sealed class GitHubIntegrationTests
     public async Task UnexpectedRevocationErrorsReportNotRevokedAfterTheCredentialIsGone()
     {
         var script = new Script();
-        var lateRevoke = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         script.Add((request, _) => CodeAsync(request));
@@ -408,11 +407,7 @@ public sealed class GitHubIntegrationTests
             await release.Task.WaitAsync(token);
             return await TokenAsync(request, "token-granted.json");
         });
-        script.Add((_, _) =>
-        {
-            lateRevoke.SetResult();
-            throw new InvalidOperationException("unexpected during late-token cleanup");
-        });
+        script.Add((_, _) => throw new InvalidOperationException("unexpected during late-token cleanup"));
         script.Add((request, _) => CodeAsync(request));
         await using var factory = Factory(script);
         var admin = await factory.SignInAsync();
@@ -435,9 +430,20 @@ public sealed class GitHubIntegrationTests
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.Equal("not_connected", Status((await Call(client, HttpMethod.Post, Path + "/cancel", admin)).Body));
         release.SetResult();
-        await lateRevoke.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        // The second sanitized log means the late-token cleanup has handled its exception, not just reached GitHub.
+        await WaitUntilAsync(() => factory.Logs.Count(log => log.Contains("credential revocation failed unexpectedly")) == 2);
         Assert.Equal("waiting", Status((await Call(client, HttpMethod.Post, Path + "/connect", admin)).Body));
         Assert.DoesNotContain(factory.Logs, log => log.Contains(Token) || log.Contains("unexpected during"));
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (!condition())
+        {
+            Assert.True(DateTime.UtcNow < deadline, "Timed out waiting for the condition.");
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+        }
     }
 
     private static void Execute(DeviceApiFactory factory, string sql)
