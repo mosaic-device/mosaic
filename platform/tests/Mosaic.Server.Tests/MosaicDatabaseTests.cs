@@ -25,11 +25,11 @@ public sealed class MosaicDatabaseTests : IDisposable
 
         var applied = database.Migrate();
 
-        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8], applied);
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9], applied);
         Assert.True(File.Exists(DatabasePath));
         using var connection = database.OpenConnection();
         Assert.Equal(
-            ["admin", "devices", "github_activity", "github_poll_state", "github_review_notification_targets", "integrations", "pending_notifications", "schema_migrations", "sessions", "settings", "sqlite_sequence"],
+            ["admin", "devices", "github_activity", "github_notification_recipients", "github_poll_state", "github_review_notification_targets", "integrations", "pending_notifications", "schema_migrations", "sessions", "settings", "sqlite_sequence"],
             Strings(connection, "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name"));
         Assert.Equal(
             ["id", "username", "password_hash", "created_at", "updated_at"],
@@ -44,7 +44,7 @@ public sealed class MosaicDatabaseTests : IDisposable
             ["id", "secret_hash", "paired_at", "revoked_at"],
             Strings(connection, "SELECT name FROM pragma_table_info('devices')"));
         Assert.Equal(
-            ["1:initial_admin_and_settings", "2:admin_sessions", "3:devices", "4:pending_notifications", "5:integrations", "6:github_activity", "7:github_thread_state", "8:github_notification_handoff"],
+            ["1:initial_admin_and_settings", "2:admin_sessions", "3:devices", "4:pending_notifications", "5:integrations", "6:github_activity", "7:github_thread_state", "8:github_notification_handoff", "9:github_notification_recipients"],
             Strings(connection, "SELECT version || ':' || name FROM schema_migrations ORDER BY version"));
     }
 

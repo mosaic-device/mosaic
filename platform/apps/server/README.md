@@ -359,7 +359,8 @@ Integration producers submit a batch to `NotificationQueue` with stable notifica
 integration key and an expiry. SQLite commits the batch before delivery starts. The queue has
 256 pending slots per device. A full queue refuses the batch so its producer can keep its event
 checkpoint and retry. GitHub uses the activity's time plus three hours as its expiry. GitHub
-review requests and failed workflow attempts go to each paired device. The server rechecks
+review requests and failed workflow attempts go to each paired device. GitHub saves the
+recipient list and retries full devices independently. The server rechecks
 delayed review requests with GitHub before enqueueing. A review's Approve target is retained for
 24 hours from the original event, independently of the delivery queue.
 

@@ -14,7 +14,7 @@ internal static partial class GitHubNotificationContent
 
     internal static Notification? Build(GitHubActivity activity, string accountId)
     {
-        var title = Plain(activity.Title);
+        var title = activity.Kind == "ci_failure" ? Normalize(activity.Title) : Plain(activity.Title);
         var repository = Normalize(activity.Repository);
         if (activity.OccurredAt <= 0 || repository.Length == 0)
         {
@@ -68,7 +68,10 @@ internal static partial class GitHubNotificationContent
         text = Links().Replace(text, "$1");
         text = HtmlTags().Replace(text, "");
         text = WebAddresses().Replace(text, " ");
-        text = BlockMarkers().Replace(text, "");
+        if (text.Contains('\n', StringComparison.Ordinal))
+        {
+            text = BlockMarkers().Replace(text, "");
+        }
         text = InlineMarkers().Replace(text, "$1$2$3$4");
         return Normalize(text);
     }
@@ -122,7 +125,7 @@ internal static partial class GitHubNotificationContent
     [GeneratedRegex(@"(?m)^[ \t]*(?:#{1,6}|>|[-*+]|\d+[.)])[ \t]+")]
     private static partial Regex BlockMarkers();
 
-    [GeneratedRegex("\x60+([^\x60\\r\\n]+)\x60+|\\*{1,3}([^*\\r\\n]+)\\*{1,3}|(?<!\\w)_{1,3}([^_\\r\\n]+)_{1,3}(?!\\w)|~~([^~\\r\\n]+)~~")]
+    [GeneratedRegex("\x60+([^\x60\\r\\n]+)\x60+|(?<![\\w*])\\*{1,3}([^*\\r\\n]+)\\*{1,3}(?![\\w*])|(?<!\\w)_{1,3}([^_\\r\\n]+)_{1,3}(?!\\w)|~~([^~\\r\\n]+)~~")]
     private static partial Regex InlineMarkers();
 
     [GeneratedRegex(@"[\s\p{Cc}]+")]

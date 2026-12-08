@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
-using Mosaic.Device.V1;
 using Mosaic.Server.Devices;
 using Mosaic.Server.Data;
 
@@ -113,21 +112,99 @@ internal sealed class GitHubActivityStore(MosaicDatabase database)
         return true;
     }
 
+    internal IReadOnlyList<long> PendingRecipients(string generation, string activityId)
+    {
+        using var connection = database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        using var find = connection.CreateCommand("""
+            SELECT recipients_initialized FROM github_activity
+            WHERE integration_id = $id AND event_id = $event AND handled = 0
+              AND EXISTS (SELECT 1 FROM integrations WHERE id = $id AND generation = $generation AND rejected = 0)
+            """, transaction);
+        BindActivity(find, activityId);
+        find.Parameters.AddWithValue("$generation", generation);
+        if (find.ExecuteScalar() is not long initialized)
+        {
+            return [];
+        }
+        if (initialized == 0)
+        {
+            using var seed = connection.CreateCommand("""
+                INSERT INTO github_notification_recipients (integration_id, event_id, device_id)
+                SELECT $id, $event, id FROM devices WHERE revoked_at IS NULL;
+                UPDATE github_activity SET recipients_initialized = 1 WHERE integration_id = $id AND event_id = $event;
+                """, transaction);
+            BindActivity(seed, activityId);
+            seed.ExecuteNonQuery();
+        }
+
+        using var prune = connection.CreateCommand("""
+            DELETE FROM github_notification_recipients WHERE integration_id = $id AND event_id = $event
+              AND EXISTS (SELECT 1 FROM devices WHERE devices.id = github_notification_recipients.device_id AND revoked_at IS NOT NULL)
+            """, transaction);
+        BindActivity(prune, activityId);
+        prune.ExecuteNonQuery();
+        using var select = connection.CreateCommand("""
+            SELECT device_id FROM github_notification_recipients
+            WHERE integration_id = $id AND event_id = $event ORDER BY device_id
+            """, transaction);
+        BindActivity(select, activityId);
+        var devices = new List<long>();
+        using (var reader = select.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                devices.Add(reader.GetInt64(0));
+            }
+        }
+        if (devices.Count == 0)
+        {
+            CompleteIfEmpty(connection, transaction, activityId);
+        }
+        transaction.Commit();
+        return devices;
+    }
+
     internal void MarkHandled(string generation, string activityId)
     {
         using var connection = database.OpenConnection();
-        CompleteActivity(connection, null, generation, activityId);
+        using var transaction = connection.BeginTransaction(deferred: false);
+        using var complete = connection.CreateCommand("""
+            UPDATE github_activity SET handled = 1 WHERE integration_id = $id AND event_id = $event AND handled = 0
+                AND EXISTS (SELECT 1 FROM integrations WHERE id = $id AND generation = $generation AND rejected = 0)
+            """, transaction);
+        BindActivity(complete, activityId);
+        complete.Parameters.AddWithValue("$generation", generation);
+        if (complete.ExecuteNonQuery() != 1)
+        {
+            return;
+        }
+        using var discard = connection.CreateCommand("""
+            DELETE FROM github_notification_recipients WHERE integration_id = $id AND event_id = $event
+            """, transaction);
+        BindActivity(discard, activityId);
+        discard.ExecuteNonQuery();
+        transaction.Commit();
     }
 
-    internal bool MarkHandled(SqliteConnection connection, SqliteTransaction transaction, IntegrationCredential credential,
-        GitHubActivity activity, Notification notification, IReadOnlyList<NotificationTarget> targets)
+    internal bool CompleteRecipient(SqliteConnection connection, SqliteTransaction transaction,
+        IntegrationCredential credential, GitHubActivity activity, NotificationTarget target)
     {
-        if (!CompleteActivity(connection, transaction, credential.Generation, activity.Id))
+        using var remove = connection.CreateCommand("""
+            DELETE FROM github_notification_recipients WHERE integration_id = $id AND event_id = $event
+                AND device_id = $device
+                AND EXISTS (SELECT 1 FROM integrations WHERE id = $id AND generation = $generation AND rejected = 0)
+            """, transaction);
+        BindActivity(remove, activity.Id);
+        remove.Parameters.AddWithValue("$device", target.DeviceId);
+        remove.Parameters.AddWithValue("$generation", credential.Generation);
+        if (remove.ExecuteNonQuery() != 1)
         {
             return false;
         }
 
-        if (notification.Actions.Count == 0 || activity.PullNumber is not { } number)
+        CompleteIfEmpty(connection, transaction, activity.Id);
+        if (target.Notification.Actions.Count == 0 || activity.PullNumber is not { } number)
         {
             return true;
         }
@@ -138,31 +215,31 @@ internal sealed class GitHubActivityStore(MosaicDatabase database)
                 (notification_id, device_id, integration_id, account_id, repository, pull_number, expires_at)
             VALUES ($notification, $device, $id, $account, $repository, $pull, $expiry)
             """, transaction);
-        insert.Parameters.AddWithValue("$notification", notification.Id);
-        var device = insert.Parameters.Add("$device", SqliteType.Integer);
+        insert.Parameters.AddWithValue("$notification", target.Notification.Id);
+        insert.Parameters.AddWithValue("$device", target.DeviceId);
         insert.Parameters.AddWithValue("$id", IntegrationId);
         insert.Parameters.AddWithValue("$account", credential.AccountId);
         insert.Parameters.AddWithValue("$repository", activity.Repository);
         insert.Parameters.AddWithValue("$pull", number);
         insert.Parameters.AddWithValue("$expiry", activity.OccurredAt + ActivityRetention);
-        foreach (var target in targets)
-        {
-            device.Value = target.DeviceId;
-            insert.ExecuteNonQuery();
-        }
+        insert.ExecuteNonQuery();
         return true;
     }
 
-    private static bool CompleteActivity(SqliteConnection connection, SqliteTransaction? transaction, string generation, string activityId)
+    private static void CompleteIfEmpty(SqliteConnection connection, SqliteTransaction transaction, string activityId)
     {
         using var command = connection.CreateCommand("""
-            UPDATE github_activity SET handled = 1 WHERE integration_id = $id AND event_id = $event AND handled = 0
-                AND EXISTS (SELECT 1 FROM integrations WHERE id = $id AND generation = $generation AND rejected = 0)
+            UPDATE github_activity SET handled = 1 WHERE integration_id = $id AND event_id = $event
+              AND NOT EXISTS (SELECT 1 FROM github_notification_recipients WHERE integration_id = $id AND event_id = $event)
             """, transaction);
+        BindActivity(command, activityId);
+        command.ExecuteNonQuery();
+    }
+
+    private static void BindActivity(SqliteCommand command, string activityId)
+    {
         command.Parameters.AddWithValue("$id", IntegrationId);
         command.Parameters.AddWithValue("$event", activityId);
-        command.Parameters.AddWithValue("$generation", generation);
-        return command.ExecuteNonQuery() == 1;
     }
 
     internal IReadOnlyList<GitHubActivity> ReadActivity() => ReadActivity(unhandledOnly: false);

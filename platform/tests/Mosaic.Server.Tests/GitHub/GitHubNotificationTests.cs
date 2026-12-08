@@ -61,9 +61,10 @@ public sealed class GitHubNotificationTests
             await ConfirmAsync(socket, first.Id);
             await WaitAsync(() => Count(server, "pending_notifications", "payload IS NOT NULL") == 1);
             Assert.Equal(2, Count(server, "github_review_notification_targets"));
-            Assert.Empty(server.Services.GetRequiredService<GitHubActivityStore>().ReadUnhandled());
-
             var store = server.Services.GetRequiredService<GitHubActivityStore>();
+            Assert.Empty(store.ReadUnhandled());
+            Assert.Single(store.ReadActivity());
+
             server.Time.Advance(TimeSpan.FromMinutes(1));
             await WaitAsync(() => store.Read().LastScan == Start.AddMinutes(1).ToUnixTimeSeconds());
             Assert.Equal(2, Count(server, "pending_notifications"));
@@ -176,42 +177,124 @@ public sealed class GitHubNotificationTests
     }
 
     [Fact]
-    public async Task FullQueueLeavesBatchPendingAndRevokedDeviceIsExcludedOnRetry()
+    public async Task FullDevicesRetryIndependentlyAndKeepTheirOriginalRecipientsAcrossRestart()
     {
-        await using var server = Factory(new GitHubHandler(_ => Json("[]")), Start, poll: false);
-        var activity = Review(Start);
-        var ids = Seed(server, Start, [TestDevice.Create(), TestDevice.Create()], [activity]);
-        var services = server.Services;
-        var queue = services.GetRequiredService<NotificationQueue>();
-        var store = services.GetRequiredService<GitHubActivityStore>();
-        var producer = services.GetRequiredService<GitHubNotificationProducer>();
-        var credential = services.GetRequiredService<IntegrationCoordinator>().ReadCredential("github")!;
-        var busy = ids[1];
-        var fill = Enumerable.Range(0, PendingNotifications.MaxPendingPerDevice).Select(index => new NotificationTarget(busy,
-            new Notification
+        var handler = new GitHubHandler(_ => Json("[]"));
+        await using var owner = Factory(handler, Start, poll: false);
+        var review = Review(Start);
+        var failure = new GitHubActivity("workflow:26:1", "ci_failure", Start.ToUnixTimeSeconds(),
+            "example-org/example-repo", "Build", Branch: "main");
+        GitHubActivity[] activities = [review, failure];
+        var ids = Seed(owner, Start, [TestDevice.Create(), TestDevice.Create(), TestDevice.Create()], activities);
+        await using (var server = Factory(handler, Start, owner.Directory, poll: false))
+        {
+            var services = server.Services;
+            var queue = services.GetRequiredService<NotificationQueue>();
+            var store = services.GetRequiredService<GitHubActivityStore>();
+            var producer = services.GetRequiredService<GitHubNotificationProducer>();
+            var credential = services.GetRequiredService<IntegrationCoordinator>().ReadCredential("github")!;
+            var fill = ids.Skip(1).SelectMany(device => Enumerable.Range(0, PendingNotifications.MaxPendingPerDevice)
+                .Select(index => new NotificationTarget(device, new Notification
+                {
+                    Id = $"existing-{index}",
+                    Title = "Existing",
+                    Source = "Other",
+                    Priority = NotificationPriority.Normal,
+                    OccurredAt = Start.ToUnixTimeSeconds(),
+                }))).ToArray();
+            Assert.Equal(NotificationEnqueueResult.Accepted, queue.Enqueue("other", Start.AddMinutes(5), fill));
+
+            await producer.DrainAsync(credential, Cancel, fresh: activities);
+            Assert.Equal(activities, store.ReadUnhandled());
+            Assert.Equal(2, Count(server, "pending_notifications", $"integration_key = 'github' AND device_id = {ids[0]}"));
+            Assert.Equal(2, Count(server, "pending_notifications", "integration_key = 'github'"));
+            Assert.Equal(4, Count(server, "github_notification_recipients"));
+            Assert.Equal(1, Count(server, "github_review_notification_targets"));
+        }
+
+        await using var reopened = Factory(handler, Start.AddMinutes(1), owner.Directory, poll: false);
+        Assert.NotNull(reopened.Devices.Revoke(ids[2]));
+        var newDevice = reopened.Pair(TestDevice.Create());
+        var reopenedServices = reopened.Services;
+        reopenedServices.GetRequiredService<NotificationQueue>().Purge("other");
+        var current = reopenedServices.GetRequiredService<IntegrationCoordinator>().ReadCredential("github")!;
+        await reopenedServices.GetRequiredService<GitHubNotificationProducer>().DrainAsync(current, Cancel, fresh: activities);
+        Assert.Empty(reopenedServices.GetRequiredService<GitHubActivityStore>().ReadUnhandled());
+        Assert.Equal(0, Count(reopened, "github_notification_recipients"));
+        Assert.Equal(4, Count(reopened, "pending_notifications", "integration_key = 'github'"));
+        Assert.Equal(2, Count(reopened, "pending_notifications", $"integration_key = 'github' AND device_id = {ids[1]}"));
+        Assert.Equal(0, Count(reopened, "pending_notifications", $"integration_key = 'github' AND device_id = {newDevice}"));
+        Assert.Equal(2, Count(reopened, "github_review_notification_targets"));
+
+        reopened.Time.Advance(TimeSpan.FromHours(3));
+        await WaitAsync(() => Count(reopened, "pending_notifications") == 0);
+        Assert.Equal(2, Count(reopened, "github_review_notification_targets"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ClosedOrMergedPullIsSuppressedDuringDiscoveryAndDelayedDelivery(bool delayed)
+    {
+        var fetched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = new GitHubHandler(path =>
+        {
+            if (path == "/notifications")
             {
-                Id = $"existing-{index}",
-                Title = "Existing",
-                Source = "Other",
-                Priority = NotificationPriority.Normal,
-                OccurredAt = Start.ToUnixTimeSeconds(),
-            })).ToArray();
-        Assert.Equal(NotificationEnqueueResult.Accepted, queue.Enqueue("other", Start.AddMinutes(5), fill));
-
-        await producer.DrainAsync(credential, Cancel, fresh: [activity]);
-        Assert.Equal(activity, Assert.Single(store.ReadUnhandled()));
-        Assert.Equal(0, Count(server, "pending_notifications", "integration_key = 'github'"));
+                return delayed ? Json("[]") : Fixture("review-requests-5.json", FirstThread);
+            }
+            Assert.Equal("/repos/example-org/example-repo/pulls/1", path);
+            fetched.TrySetResult();
+            return Fixture("pull-1.json", raw =>
+            {
+                var pull = JsonNode.Parse(raw)!;
+                pull["state"] = "closed";
+                pull["merged"] = delayed;
+                return pull.ToJsonString();
+            });
+        });
+        await using var server = Factory(handler, Start);
+        Seed(server, Start, [TestDevice.Create()], delayed ? [Review(Start)] : null);
+        using var client = server.CreateClient();
+        await fetched.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+        var store = server.Services.GetRequiredService<GitHubActivityStore>();
+        await WaitAsync(() => store.Read().LastScan == Start.ToUnixTimeSeconds() && store.ReadUnhandled().Count == 0);
+        Assert.Equal(delayed ? 1 : 0, store.ReadActivity().Count);
+        Assert.Equal(0, Count(server, "pending_notifications"));
         Assert.Equal(0, Count(server, "github_review_notification_targets"));
+    }
 
-        Assert.NotNull(server.Devices.Revoke(busy));
-        await producer.DrainAsync(credential, Cancel, fresh: [activity]);
-        Assert.Empty(store.ReadUnhandled());
-        Assert.Equal(1, Count(server, "pending_notifications", "integration_key = 'github'"));
-        Assert.Equal(1, Count(server, "github_review_notification_targets"));
-
-        server.Time.Advance(TimeSpan.FromHours(3));
-        await WaitAsync(() => Count(server, "pending_notifications") == 0);
-        Assert.Equal(1, Count(server, "github_review_notification_targets"));
+    [Fact]
+    public async Task PollingUnsupportedReasonsAndATeamOnlyReviewProducesNothing()
+    {
+        var handler = new GitHubHandler(path => path switch
+        {
+            "/notifications" => Fixture("review-requests-5.json", raw =>
+            {
+                var threads = JsonNode.Parse(raw)!.AsArray();
+                threads[0]!["reason"] = "review_requested";
+                threads[1]!["reason"] = "mention";
+                threads[1]!["subject"]!["type"] = "Issue";
+                threads[2]!["reason"] = "subscribed";
+                threads[2]!["subject"]!["type"] = "Issue";
+                return threads.ToJsonString();
+            }),
+            "/repos/example-org/example-repo/pulls/1" => Fixture("pull-1.json", raw =>
+            {
+                var pull = JsonNode.Parse(raw)!;
+                pull["requested_reviewers"] = new JsonArray();
+                pull["requested_teams"] = JsonNode.Parse("""[{"slug":"maintainers"}]""");
+                return pull.ToJsonString();
+            }),
+            _ => throw new InvalidOperationException($"Unexpected request {path}"),
+        });
+        await using var server = Factory(handler, Start);
+        Seed(server, Start, [TestDevice.Create()]);
+        using var client = server.CreateClient();
+        var store = server.Services.GetRequiredService<GitHubActivityStore>();
+        await WaitAsync(() => store.Read().LastScan == Start.ToUnixTimeSeconds());
+        Assert.Empty(store.ReadActivity());
+        Assert.Equal(0, Count(server, "pending_notifications"));
     }
 
     [Fact]
@@ -219,7 +302,7 @@ public sealed class GitHubNotificationTests
     {
         await using var server = Factory(new GitHubHandler(_ => new(HttpStatusCode.Accepted)), Start, poll: false);
         var activity = Review(Start);
-        Seed(server, Start, [TestDevice.Create()], [activity]);
+        var deviceId = Assert.Single(Seed(server, Start, [TestDevice.Create()], [activity]));
         var services = server.Services;
         var coordinator = services.GetRequiredService<IntegrationCoordinator>();
         var producer = services.GetRequiredService<GitHubNotificationProducer>();
@@ -227,8 +310,14 @@ public sealed class GitHubNotificationTests
         var old = coordinator.ReadCredential("github")!;
         var integrationStore = services.GetRequiredService<IntegrationStore>();
         var saved = integrationStore.Read("github")!;
+        Assert.Equal(deviceId, Assert.Single(store.PendingRecipients(old.Generation, activity.Id)));
         integrationStore.Save("github", saved with { Generation = "replacement-generation" });
 
+        var queue = services.GetRequiredService<NotificationQueue>();
+        var target = new NotificationTarget(deviceId, GitHubNotificationContent.Build(activity, old.AccountId)!);
+        Assert.Equal(NotificationEnqueueResult.ProducerUnavailable,
+            queue.Enqueue("github", Start.AddHours(1), [target], (connection, transaction) =>
+                store.CompleteRecipient(connection, transaction, old, activity, target)));
         await producer.DrainAsync(old, Cancel, fresh: [activity]);
         Assert.Single(store.ReadUnhandled());
         Assert.Equal(0, Count(server, "pending_notifications"));
@@ -253,6 +342,10 @@ public sealed class GitHubNotificationTests
         Assert.Equal("Review requested: Fix docs ready", plain.Title);
         var stripped = GitHubNotificationContent.Build(shortTitle with { Title = "https://example.net" }, "owner");
         Assert.Equal("Review requested: PR #1", stripped!.Title);
+        var literal = GitHubNotificationContent.Build(shortTitle with { Title = "Support a*b and c*d" }, "owner");
+        Assert.Equal("Review requested: Support a*b and c*d", literal!.Title);
+        var numbered = GitHubNotificationContent.Build(shortTitle with { Kind = "ci_failure", Title = "1. Lint", Branch = "main" }, "owner");
+        Assert.Equal("Build failed: 1. Lint", numbered!.Title);
 
         const string cluster = "👩‍💻";
         var longTitle = shortTitle with

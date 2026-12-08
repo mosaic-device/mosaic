@@ -205,7 +205,7 @@ public sealed class GitHubActivityTests
         handler.Respond = request => request.RequestUri!.AbsolutePath == "/repos/example-org/example-repo/issues/1/timeline"
             ? Fixture("pull-1-timeline.json", raw => raw.Replace("2026-12-02T21:47:10Z", "2026-12-02T22:50:30Z", StringComparison.Ordinal))
             : request.RequestUri!.AbsolutePath == "/notifications" ? Fixture("review-requests-5.json")
-            : Json("""{"requested_reviewers":[{"id":1000006}],"title":"Review","user":{"login":"octo-author"}}""");
+            : Json("""{"state":"open","requested_reviewers":[{"id":1000006}],"title":"Review","user":{"login":"octo-author"}}""");
         // Other now-inaccessible timeline requests must stay on their real fixtures.
         var refreshed = handler.Respond;
         handler.Respond = request => request.RequestUri!.AbsolutePath.EndsWith("/issues/3/timeline", StringComparison.Ordinal)

@@ -335,13 +335,13 @@ with tempfile.TemporaryDirectory() as directory:
     expect(
         query(database, "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name"),
         [
-            ("admin",), ("devices",), ("github_activity",), ("github_poll_state",), ("github_review_notification_targets",),
+            ("admin",), ("devices",), ("github_activity",), ("github_notification_recipients",), ("github_poll_state",), ("github_review_notification_targets",),
             ("integrations",), ("pending_notifications",), ("schema_migrations",),
             ("sessions",), ("settings",), ("sqlite_sequence",),
         ],
         "tables after first start",
     )
-    expect(query(database, "SELECT version FROM schema_migrations ORDER BY version"), [(1,), (2,), (3,), (4,), (5,), (6,), (7,), (8,)], "migrations after first start")
+    expect(query(database, "SELECT version FROM schema_migrations ORDER BY version"), [(1,), (2,), (3,), (4,), (5,), (6,), (7,), (8,), (9,)], "migrations after first start")
     # Setup and login each issued a session; logout deleted the login one.
     expect(query(database, "SELECT COUNT(*) FROM sessions"), [(1,)], "sessions after logout")
     stored_hash = query(database, "SELECT password_hash FROM admin")[0][0]
@@ -374,7 +374,7 @@ with tempfile.TemporaryDirectory() as directory:
         status, body = send_test_notification(admin)
         expect((status, body["code"]), (404, "device_not_found"), "test notification to a removed device")
         check_device(database, device_secret, paired=False, revoked=True)
-    expect(query(database, "SELECT version FROM schema_migrations ORDER BY version"), [(1,), (2,), (3,), (4,), (5,), (6,), (7,), (8,)], "migrations after restart")
+    expect(query(database, "SELECT version FROM schema_migrations ORDER BY version"), [(1,), (2,), (3,), (4,), (5,), (6,), (7,), (8,), (9,)], "migrations after restart")
     expect(query(database, "SELECT username, password_hash FROM admin"), [("Smoke-Admin", stored_hash)], "admin after restart")
     expect(query(database, "SELECT value FROM settings WHERE key = 'smoke'"), [("kept",)], "settings after restart")
 

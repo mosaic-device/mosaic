@@ -129,6 +129,19 @@ public sealed class MosaicDatabase
                 DELETE FROM github_review_notification_targets WHERE device_id = NEW.id;
             END;
             """),
+        new(9, "github_notification_recipients", """
+            ALTER TABLE github_activity ADD COLUMN recipients_initialized INTEGER NOT NULL DEFAULT 0
+                CHECK (recipients_initialized IN (0, 1));
+
+            CREATE TABLE github_notification_recipients (
+                integration_id TEXT NOT NULL,
+                event_id TEXT NOT NULL,
+                device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+                PRIMARY KEY (integration_id, event_id, device_id),
+                FOREIGN KEY (integration_id, event_id)
+                    REFERENCES github_activity (integration_id, event_id) ON DELETE CASCADE
+            ) STRICT;
+            """),
     ];
 
     /// <summary>How long a statement waits for another connection's lock unless told otherwise.</summary>

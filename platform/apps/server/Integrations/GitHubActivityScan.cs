@@ -123,7 +123,11 @@ internal sealed class GitHubActivityScan(GitHubActivityClient client, Integratio
         return pull?.Body is { } body && OwnerReviewRequested(body.RootElement);
     }
 
-    private bool OwnerReviewRequested(JsonElement pull) => Field(pull, "requested_reviewers").EnumerateArray().Any(IsOwner);
+    private static bool IsOpenPull(JsonElement pull) => Text(pull, "state") == "open"
+        && Field(pull, "merged").ValueKind != JsonValueKind.True;
+
+    private bool OwnerReviewRequested(JsonElement pull) => IsOpenPull(pull)
+        && Field(pull, "requested_reviewers").EnumerateArray().Any(IsOwner);
 
     private async Task<bool> FindReviewAsync(GitHubThread thread, string path, int number, List<GitHubActivity> activities,
         CancellationToken cancellation)
@@ -138,7 +142,7 @@ internal sealed class GitHubActivityScan(GitHubActivityClient client, Integratio
         var root = body.RootElement;
         if (!OwnerReviewRequested(root))
         {
-            return thread.Reason != "review_requested";
+            return !IsOpenPull(root) || thread.Reason != "review_requested";
         }
         var title = Text(root, "title") ?? throw new InvalidDataException("GitHub omitted the pull request title.");
         var author = Text(Field(root, "user"), "login") ?? throw new InvalidDataException("GitHub omitted the pull request author.");
