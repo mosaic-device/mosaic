@@ -112,6 +112,23 @@ internal sealed class GitHubActivityScan(GitHubActivityClient client, Integratio
             ? new(id, updated, reason, name, null, workflow.Name, workflow.Branch, now, 0) : null;
     }
 
+    internal async Task<bool> ReviewStillRequestedAsync(string repository, int number, CancellationToken cancellation)
+    {
+        var path = RepositoryPath(repository);
+        if (path is null)
+        {
+            return false;
+        }
+        using var pull = await GetAsync($"{path}/pulls/{number.ToString(CultureInfo.InvariantCulture)}", cancellation);
+        return pull?.Body is { } body && OwnerReviewRequested(body.RootElement);
+    }
+
+    private static bool IsOpenPull(JsonElement pull) => Text(pull, "state") == "open"
+        && Field(pull, "merged").ValueKind != JsonValueKind.True;
+
+    private bool OwnerReviewRequested(JsonElement pull) => IsOpenPull(pull)
+        && Field(pull, "requested_reviewers").EnumerateArray().Any(IsOwner);
+
     private async Task<bool> FindReviewAsync(GitHubThread thread, string path, int number, List<GitHubActivity> activities,
         CancellationToken cancellation)
     {
@@ -123,9 +140,9 @@ internal sealed class GitHubActivityScan(GitHubActivityClient client, Integratio
         }
 
         var root = body.RootElement;
-        if (!Field(root, "requested_reviewers").EnumerateArray().Any(IsOwner))
+        if (!OwnerReviewRequested(root))
         {
-            return thread.Reason != "review_requested";
+            return !IsOpenPull(root) || thread.Reason != "review_requested";
         }
         var title = Text(root, "title") ?? throw new InvalidDataException("GitHub omitted the pull request title.");
         var author = Text(Field(root, "user"), "login") ?? throw new InvalidDataException("GitHub omitted the pull request author.");

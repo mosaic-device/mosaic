@@ -358,7 +358,11 @@ See [Finding new activity](https://github.com/mosaic-device/mosaic/wiki/GitHub-I
 Integration producers submit a batch to `NotificationQueue` with stable notification IDs, an
 integration key and an expiry. SQLite commits the batch before delivery starts. The queue has
 256 pending slots per device. A full queue refuses the batch so its producer can keep its event
-checkpoint and retry. GitHub uses the activity's time plus three hours as its expiry.
+checkpoint and retry. GitHub uses the activity's time plus three hours as its expiry. GitHub
+review requests and failed workflow attempts go to each paired device. GitHub saves the
+recipient list and retries full devices independently. The server rechecks
+delayed review requests with GitHub before enqueueing. A review's Approve target is retained for
+24 hours from the original event, independently of the delivery queue.
 
 After `paired`, the queue tries the oldest row first. It discards confirmed or rejected payloads
 and retains their IDs until expiry, so a producer retry with the same ID and expiry does not
