@@ -326,6 +326,21 @@ on a connection that is replaced, removed or ends gets `no_answer` and is never 
 new connection. One already taken for sending when the removal arrives still goes out,
 ahead of `CREDENTIAL_REVOKED`; none starts after it.
 
+## Connect GitHub
+
+Set `Integrations__CredentialKey` to a base64-encoded, randomly generated 32-byte key before
+connecting GitHub. Keep the key in the server's secret configuration, separate from SQLite.
+Preserve it when restarting the server or replacing a container. An existing integration cannot
+be opened without the same key. Servers with no saved integration can run without a key.
+
+The default OAuth client ID belongs to Mosaic's registered app. To use a different app, enable
+device flow and set `Integrations__GitHub__ClientId` to its public client ID. Mosaic uses the
+`repo` and `notifications` scopes and does not require a client secret. For organization access,
+SSO, and Actions notification settings, see
+[GitHub Integration](https://github.com/mosaic-device/mosaic/wiki/GitHub-Integration#3-connecting).
+If Disconnect reports that revocation could not be confirmed, remove Mosaic in
+[GitHub application settings](https://github.com/settings/applications).
+
 ## Queued integration notifications
 
 Integration producers submit a batch to `NotificationQueue` with stable notification IDs, an

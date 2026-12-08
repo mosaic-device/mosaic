@@ -321,6 +321,12 @@ with tempfile.TemporaryDirectory() as directory:
     with running_server(database):
         check_routes()
         admin = check_auth(setup_required=True, password=password)
+        expect(api("GET", "/api/integrations")[0], 401, "integration list requires a session")
+        expect(
+            api("GET", "/api/integrations", cookie=admin)[:2],
+            (200, {"integrations": [{"id": "github", "name": "GitHub", "status": "not_connected"}]}),
+            "integration list on the published server",
+        )
         device_secret = secrets.token_bytes(32)
         code = check_device(database, device_secret, paired=False)
         check_claim(database, device_secret, code, admin)
@@ -328,10 +334,10 @@ with tempfile.TemporaryDirectory() as directory:
         check_device(database, device_secret, paired=True)
     expect(
         query(database, "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name"),
-        [("admin",), ("devices",), ("pending_notifications",), ("schema_migrations",), ("sessions",), ("settings",), ("sqlite_sequence",)],
+        [("admin",), ("devices",), ("integrations",), ("pending_notifications",), ("schema_migrations",), ("sessions",), ("settings",), ("sqlite_sequence",)],
         "tables after first start",
     )
-    expect(query(database, "SELECT version FROM schema_migrations"), [(1,), (2,), (3,), (4,)], "migrations after first start")
+    expect(query(database, "SELECT version FROM schema_migrations"), [(1,), (2,), (3,), (4,), (5,)], "migrations after first start")
     # Setup and login each issued a session; logout deleted the login one.
     expect(query(database, "SELECT COUNT(*) FROM sessions"), [(1,)], "sessions after logout")
     stored_hash = query(database, "SELECT password_hash FROM admin")[0][0]
@@ -364,7 +370,7 @@ with tempfile.TemporaryDirectory() as directory:
         status, body = send_test_notification(admin)
         expect((status, body["code"]), (404, "device_not_found"), "test notification to a removed device")
         check_device(database, device_secret, paired=False, revoked=True)
-    expect(query(database, "SELECT version FROM schema_migrations"), [(1,), (2,), (3,), (4,)], "migrations after restart")
+    expect(query(database, "SELECT version FROM schema_migrations"), [(1,), (2,), (3,), (4,), (5,)], "migrations after restart")
     expect(query(database, "SELECT username, password_hash FROM admin"), [("Smoke-Admin", stored_hash)], "admin after restart")
     expect(query(database, "SELECT value FROM settings WHERE key = 'smoke'"), [("kept",)], "settings after restart")
 

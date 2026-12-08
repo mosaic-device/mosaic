@@ -93,11 +93,14 @@ public sealed partial class NotificationQueue(
     /// already taken for transmission by the connection can still finish its attempt.
     /// </summary>
     public int Purge(string integrationKey)
+        => Purge(integrationKey, null);
+
+    internal int Purge(string integrationKey, Action<SqliteConnection, SqliteTransaction>? update)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(integrationKey);
         lock (_dispatchLock)
         {
-            var purged = _pending.Purge(integrationKey);
+            var purged = _pending.Purge(integrationKey, update);
             foreach (var attempt in _attempts.Values)
             {
                 if (string.Equals(attempt.IntegrationKey, integrationKey, StringComparison.Ordinal))

@@ -2,6 +2,7 @@ using Microsoft.Extensions.FileProviders;
 using Mosaic.Server.Auth;
 using Mosaic.Server.Data;
 using Mosaic.Server.Devices;
+using Mosaic.Server.Integrations;
 using Mosaic.Server.Network;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -30,6 +31,14 @@ builder.Services.AddSingleton<NotificationQueue>();
 builder.Services.AddHostedService(services => services.GetRequiredService<NotificationQueue>());
 builder.Services.AddDeviceApi();
 builder.Services.AddSingleton<DeviceConnectionHandler>();
+builder.Services.AddSingleton<IntegrationStore>();
+builder.Services.AddSingleton<IntegrationCoordinator>();
+builder.Services.AddHostedService(services => services.GetRequiredService<IntegrationCoordinator>());
+builder.Services.AddSingleton<IntegrationCredentialProtection>();
+builder.Services.AddSingleton<IIntegrationProvider, GitHubDeviceLogin>();
+builder.Services.AddHttpClient(GitHubDeviceLogin.ClientName, client => client.Timeout = Timeout.InfiniteTimeSpan)
+    .RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 var app = builder.Build();
 
 // Resolve configuration-backed services now so a misconfiguration fails at startup, not on first request.
@@ -39,6 +48,7 @@ var rateLimits = app.Services.GetRequiredService<AuthRateLimitOptions>();
 var trustedProxies = app.Services.GetRequiredService<TrustedProxies>();
 var deviceOptions = app.Services.GetRequiredService<DeviceConnectionOptions>();
 var appliedMigrations = database.Migrate();
+app.Services.GetRequiredService<IntegrationCoordinator>().ValidateStoredCredentials();
 app.Services.GetRequiredService<DeviceStore>().LoadPaired();
 app.Logger.LogInformation(
     "Database {Path} at schema version {Version}; applied {Applied} migration(s) at startup",
@@ -117,6 +127,7 @@ app.MapGet("/healthz", async context =>
 
 app.MapAuthEndpoints();
 app.MapDeviceApi();
+app.MapIntegrationApi();
 app.MapDeviceEndpoint();
 
 // SPA routes are navigation requests; API, WebSocket, and asset misses must remain 404s.
