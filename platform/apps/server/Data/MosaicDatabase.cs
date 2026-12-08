@@ -67,6 +67,17 @@ public sealed class MosaicDatabase
                 DELETE FROM pending_notifications WHERE device_id = NEW.id;
             END;
             """),
+        new(5, "integrations", """
+            CREATE TABLE integrations (
+                id TEXT PRIMARY KEY,
+                account_id TEXT NOT NULL,
+                account_name TEXT NOT NULL,
+                credential BLOB NOT NULL,
+                generation TEXT NOT NULL,
+                connected_at INTEGER NOT NULL,
+                rejected INTEGER NOT NULL CHECK (rejected IN (0, 1))
+            ) STRICT;
+            """),
     ];
 
     /// <summary>How long a statement waits for another connection's lock unless told otherwise.</summary>

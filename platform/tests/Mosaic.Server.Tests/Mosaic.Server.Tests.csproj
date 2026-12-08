@@ -27,6 +27,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="GitHub/Responses/*.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Shared with the firmware host test so both sides check the same bytes. -->
     <None Include="../../packages/protocols/testdata/frames.txt" Link="testdata/frames.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../firmware/components/device_protos/generated/events.pb.h" Link="testdata/events.pb.h" CopyToOutputDirectory="PreserveNewest" />

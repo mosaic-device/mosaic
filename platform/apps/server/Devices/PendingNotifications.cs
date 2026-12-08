@@ -127,14 +127,18 @@ internal sealed class PendingNotifications(MosaicDatabase database, TimeProvider
         command.ExecuteNonQuery();
     }
 
-    internal int Purge(string integrationKey)
+    internal int Purge(string integrationKey, Action<SqliteConnection, SqliteTransaction>? update)
     {
         using var connection = database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        update?.Invoke(connection, transaction);
         using var command = connection.CreateCommand("""
             UPDATE pending_notifications SET payload = NULL WHERE integration_key = $integration AND payload IS NOT NULL
-            """);
+            """, transaction);
         command.Parameters.AddWithValue("$integration", integrationKey);
-        return command.ExecuteNonQuery();
+        var count = command.ExecuteNonQuery();
+        transaction.Commit();
+        return count;
     }
 
     internal void PruneExpired()

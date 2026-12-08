@@ -33,6 +33,16 @@ public static class Problems
     public static IResult DeviceNotFound(HttpContext context) =>
         Create(context, StatusCodes.Status404NotFound, "device_not_found", "That device isn't paired with this server.");
 
+    public static IResult IntegrationNotFound(HttpContext context) =>
+        Create(context, StatusCodes.Status404NotFound, "integration_not_found", "There's no integration with that ID.");
+
+    public static IResult IntegrationConnected(HttpContext context, string name) =>
+        Create(context, StatusCodes.Status409Conflict, "integration_connected",
+            $"{name} is already connected; disconnect it first to connect another account.");
+
+    public static IResult IntegrationUnavailable(HttpContext context, string name) =>
+        Create(context, StatusCodes.Status502BadGateway, "integration_unavailable", $"Couldn't reach {name}; try again in a moment.");
+
     public static IResult InvalidPairingCode(HttpContext context) =>
         Create(context, StatusCodes.Status404NotFound, "invalid_pairing_code", "No device is showing that code; check it and try again.");
 
