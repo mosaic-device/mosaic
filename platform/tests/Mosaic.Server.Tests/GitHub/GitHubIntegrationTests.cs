@@ -390,6 +390,56 @@ public sealed class GitHubIntegrationTests
         Assert.Equal(4, script.Calls);
     }
 
+    [Fact]
+    public async Task UnexpectedRevocationErrorsReportNotRevokedAfterTheCredentialIsGone()
+    {
+        var script = new Script();
+        var lateRevoke = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        script.Add((request, _) => CodeAsync(request));
+        script.Add((request, _) => TokenAsync(request, "token-granted.json"));
+        script.Add((_, _) => Task.FromResult(Json(HttpStatusCode.OK, """{"id":42,"login":"octocat"}""")));
+        script.Add((_, _) => throw new InvalidOperationException("unexpected during disconnect"));
+        script.Add((request, _) => CodeAsync(request));
+        script.Add(async (request, token) =>
+        {
+            entered.SetResult();
+            await release.Task.WaitAsync(token);
+            return await TokenAsync(request, "token-granted.json");
+        });
+        script.Add((_, _) =>
+        {
+            lateRevoke.SetResult();
+            throw new InvalidOperationException("unexpected during late-token cleanup");
+        });
+        script.Add((request, _) => CodeAsync(request));
+        await using var factory = Factory(script);
+        var admin = await factory.SignInAsync();
+        using var client = factory.CreateClient();
+        await Call(client, HttpMethod.Post, Path + "/connect", admin);
+        await DriveAsync(client, factory, admin, "connected");
+
+        var disconnected = await Call(client, HttpMethod.Post, Path + "/disconnect", admin);
+        Assert.Equal(HttpStatusCode.OK, disconnected.Status);
+        Assert.Equal("not_connected", Status(disconnected.Body));
+        Assert.False(disconnected.Body.GetProperty("revoked").GetBoolean());
+        Assert.Null(factory.Services.GetRequiredService<IntegrationCoordinator>().ReadCredential("github"));
+
+        Assert.Equal("waiting", Status((await Call(client, HttpMethod.Post, Path + "/connect", admin)).Body));
+        for (var tick = 0; tick < 20 && !entered.Task.IsCompleted; tick++)
+        {
+            factory.Time.Advance(TimeSpan.FromSeconds(5));
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal("not_connected", Status((await Call(client, HttpMethod.Post, Path + "/cancel", admin)).Body));
+        release.SetResult();
+        await lateRevoke.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal("waiting", Status((await Call(client, HttpMethod.Post, Path + "/connect", admin)).Body));
+        Assert.DoesNotContain(factory.Logs, log => log.Contains(Token) || log.Contains("unexpected during"));
+    }
+
     private static void Execute(DeviceApiFactory factory, string sql)
     {
         using var connection = factory.Services.GetRequiredService<MosaicDatabase>().OpenConnection();

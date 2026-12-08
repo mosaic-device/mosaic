@@ -127,7 +127,9 @@ internal sealed partial class IntegrationCoordinator(
                 stored = store.Read(provider.Id);
                 notifications.Purge(provider.Id, (connection, transaction) => IntegrationStore.Delete(connection, transaction, provider.Id));
                 state.LastAttempt = null;
-                result = DurableView(state);
+                // Built from the committed delete, not reread: a failed read here would skip the revoke below,
+                // and a retry would then find nothing to revoke.
+                result = new(provider.Id, provider.Name, "not_connected");
             }
             catch
             {
@@ -386,7 +388,17 @@ internal sealed partial class IntegrationCoordinator(
 
     private async Task<bool> RevokeAsync(IIntegrationProvider provider, string token)
     {
-        var revoked = await RequestAsync(cancellation => provider.RevokeAsync(token, cancellation), false);
+        bool revoked;
+        try
+        {
+            revoked = await RequestAsync(cancellation => provider.RevokeAsync(token, cancellation), false);
+        }
+        catch (Exception ex)
+        {
+            // Revocation is best effort and runs after the credential is already gone locally, so nothing may escape.
+            LogUnexpectedRevocation(provider.Id, ex.GetType().Name);
+            return false;
+        }
         if (!revoked)
         {
             LogFailure(provider.Id, "credential revocation");
@@ -427,4 +439,7 @@ internal sealed partial class IntegrationCoordinator(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Integration {IntegrationId} connect attempt failed unexpectedly with {ExceptionType}")]
     private partial void LogUnexpected(string integrationId, string exceptionType);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Integration {IntegrationId} credential revocation failed unexpectedly with {ExceptionType}")]
+    private partial void LogUnexpectedRevocation(string integrationId, string exceptionType);
 }
