@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 using Mosaic.Server.Data;
 
@@ -5,7 +7,16 @@ namespace Mosaic.Server.Integrations;
 
 internal sealed record GitHubActivity(string Id, string Kind, long OccurredAt, string Repository, string Title,
     int? PullNumber = null, string? Author = null, string? Branch = null);
-internal sealed record GitHubPollState(long? LastScan, long NextPoll, int Interval);
+internal sealed record GitHubPollState(long? LastScan, long NextPoll, int Interval)
+{
+    internal GitHubThread[] Threads { get; init; } = [];
+}
+
+internal sealed record GitHubThread(string Id, long UpdatedAt, string Reason, string Repository,
+    int? PullNumber, string? Workflow, string? Branch, long? NextAttempt, int Attempts);
+
+[JsonSerializable(typeof(GitHubThread[]))]
+internal sealed partial class GitHubThreadJson : JsonSerializerContext { }
 
 internal sealed class GitHubActivityStore(MosaicDatabase database)
 {
@@ -15,11 +26,15 @@ internal sealed class GitHubActivityStore(MosaicDatabase database)
     {
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand("""
-            SELECT last_scan, next_poll, interval FROM github_poll_state WHERE integration_id = $id
+            SELECT last_scan, next_poll, interval, threads FROM github_poll_state WHERE integration_id = $id
             """);
         command.Parameters.AddWithValue("$id", IntegrationId);
         using var reader = command.ExecuteReader();
-        return reader.Read() ? new(reader.IsDBNull(0) ? null : reader.GetInt64(0), reader.GetInt64(1), reader.GetInt32(2))
+        return reader.Read()
+            ? new(reader.IsDBNull(0) ? null : reader.GetInt64(0), reader.GetInt64(1), reader.GetInt32(2))
+            {
+                Threads = JsonSerializer.Deserialize(reader.GetString(3), GitHubThreadJson.Default.GitHubThreadArray) ?? [],
+            }
             : new(null, 0, 60);
     }
 
@@ -38,15 +53,17 @@ internal sealed class GitHubActivityStore(MosaicDatabase database)
         }
 
         using var checkpoint = connection.CreateCommand("""
-            INSERT INTO github_poll_state (integration_id, last_scan, next_poll, interval)
-            VALUES ($id, $scan, $next, $interval)
+            INSERT INTO github_poll_state (integration_id, last_scan, next_poll, interval, threads)
+            VALUES ($id, $scan, $next, $interval, $threads)
             ON CONFLICT(integration_id) DO UPDATE SET
-                last_scan = excluded.last_scan, next_poll = excluded.next_poll, interval = excluded.interval
+                last_scan = excluded.last_scan, next_poll = excluded.next_poll, interval = excluded.interval,
+                threads = excluded.threads
             """, transaction);
         checkpoint.Parameters.AddWithValue("$id", IntegrationId);
         checkpoint.Parameters.AddWithValue("$scan", (object?)state.LastScan ?? DBNull.Value);
         checkpoint.Parameters.AddWithValue("$next", state.NextPoll);
         checkpoint.Parameters.AddWithValue("$interval", state.Interval);
+        checkpoint.Parameters.AddWithValue("$threads", JsonSerializer.Serialize(state.Threads, GitHubThreadJson.Default.GitHubThreadArray));
         checkpoint.ExecuteNonQuery();
 
         using var insert = connection.CreateCommand("""

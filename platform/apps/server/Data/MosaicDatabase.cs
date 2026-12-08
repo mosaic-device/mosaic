@@ -101,6 +101,9 @@ public sealed class MosaicDatabase
 
             CREATE INDEX github_activity_time ON github_activity (integration_id, occurred_at, event_id);
             """),
+        new(7, "github_thread_state", """
+            ALTER TABLE github_poll_state ADD COLUMN threads TEXT NOT NULL DEFAULT '[]';
+            """),
     ];
 
     /// <summary>How long a statement waits for another connection's lock unless told otherwise.</summary>

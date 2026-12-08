@@ -5,24 +5,29 @@ using static Mosaic.Server.Integrations.GitHubPayload;
 namespace Mosaic.Server.Integrations;
 
 internal sealed record GitHubInboxPage(string Etag, string? Next);
-internal sealed record GitHubScanResult(IReadOnlyList<GitHubActivity> Activities, Dictionary<string, GitHubInboxPage> Pages);
+internal sealed record GitHubScanResult(IReadOnlyList<GitHubActivity> Activities, Dictionary<string, GitHubInboxPage> Pages,
+    GitHubThread[] Threads);
+internal sealed record GitHubWorkflowRun(long Id, long Attempt, string Name, string Branch, long UpdatedAt, bool FailedForOwner);
+internal sealed record GitHubWorkflowPage(string Etag, string? Next, long? Total, GitHubWorkflowRun[] Runs, long CheckedAt);
 
-internal sealed class GitHubActivityScan(GitHubActivityClient client, IntegrationCredential credential, long cutoff, int interval)
+internal sealed class GitHubActivityScan(GitHubActivityClient client, IntegrationCredential credential, long cutoff, int interval,
+    Dictionary<string, GitHubWorkflowPage> workflowPages, IReadOnlyDictionary<string, long> knownActivity)
 {
-    private readonly HashSet<string> _threads = new(StringComparer.Ordinal);
-    private readonly HashSet<(string Repository, string Workflow, string Branch)> _workflows = [];
     internal int Interval { get; private set; } = interval;
     internal long RateLimitedUntil { get; private set; }
     internal bool SawChangedPage { get; private set; }
 
-    internal async Task<GitHubScanResult> RunAsync(long since, Dictionary<string, GitHubInboxPage> previous,
-        CancellationToken cancellation)
+    internal async Task<GitHubScanResult> RunAsync(long since, long now, Dictionary<string, GitHubInboxPage> previous,
+        GitHubThread[] previousThreads, CancellationToken cancellation)
     {
         var start = DateTimeOffset.FromUnixTimeSeconds(since).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
         var url = $"{GitHubActivityClient.Api}/notifications?all=true&since={Uri.EscapeDataString(start)}&per_page=50";
         var pages = new Dictionary<string, GitHubInboxPage>(StringComparer.Ordinal);
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var activities = new List<GitHubActivity>();
+        var threads = previousThreads.Where(thread => thread.UpdatedAt >= cutoff)
+            .ToDictionary(thread => thread.Id, StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         while (url is not null)
         {
             RequireNewPage(visited, url);
@@ -36,41 +41,78 @@ internal sealed class GitHubActivityScan(GitHubActivityClient client, Integratio
             }
 
             SawChangedPage = true;
-            var complete = true;
             foreach (var thread in page.Body.RootElement.EnumerateArray())
             {
-                var id = Text(thread, "id");
-                if (id is null || !_threads.Add(id))
+                if (Text(thread, "id") is not { } id || !seen.Add(id))
                 {
                     continue;
                 }
-                var repository = Field(thread, "repository");
-                var subject = Field(thread, "subject");
-                if (Text(repository, "full_name") is not { } name || RepositoryPath(name) is not { } path)
+                if (ReadThread(thread, id, now) is not { } current)
                 {
+
                     continue;
                 }
-                if (Text(subject, "type") == "PullRequest" && PullNumber(subject, path) is { } number)
+                if (!threads.TryGetValue(id, out var prior)
+                    || prior != current with { NextAttempt = prior.NextAttempt, Attempts = prior.Attempts })
                 {
-                    complete &= await FindReviewAsync(name, path, number, activities, cancellation);
-                }
-                else if (Text(thread, "reason") == "ci_activity" && FailedWorkflow(Text(subject, "title")) is { } workflow
-                    && _workflows.Add((name, workflow.Name, workflow.Branch)))
-                {
-                    complete &= await FindFailuresAsync(name, path, workflow.Name, workflow.Branch,
-                        activities, cancellation);
+                    threads[id] = current;
                 }
             }
-            if (complete && page.Etag is { } etag)
+            if (page.Etag is { } etag)
             {
                 pages.Add(url, new(etag, page.Next));
             }
             url = page.Next;
         }
-        return new(activities, pages);
+
+        var workflowResults = new Dictionary<(string Repository, string Workflow, string Branch), long?>();
+        foreach (var thread in threads.Values.Where(thread => thread.NextAttempt <= now).ToArray())
+        {
+            var path = RepositoryPath(thread.Repository)!;
+            bool resolved;
+            if (thread.PullNumber is { } number)
+            {
+                resolved = await FindReviewAsync(thread, path, number, activities, cancellation);
+            }
+            else
+            {
+                var key = (thread.Repository, Workflow: thread.Workflow!, Branch: thread.Branch!);
+                if (!workflowResults.TryGetValue(key, out var latestCompletion))
+                {
+                    latestCompletion = await FindFailuresAsync(key.Repository, path, key.Workflow, key.Branch, now, activities, cancellation);
+                    workflowResults.Add(key, latestCompletion);
+                }
+                resolved = latestCompletion >= thread.UpdatedAt - 5 * 60;
+            }
+            // A missing detail can be published after the inbox stops changing or after the server restarts.
+            var delay = Math.Min(900, 60 * (1 << Math.Min(thread.Attempts, 4)));
+            threads[thread.Id] = thread with
+            {
+                NextAttempt = resolved ? null : now + delay,
+                Attempts = Math.Min(thread.Attempts + 1, 5),
+            };
+        }
+        return new(activities, pages, threads.Values.ToArray());
     }
 
-    private async Task<bool> FindReviewAsync(string repository, string path, int number, List<GitHubActivity> activities,
+    private GitHubThread? ReadThread(JsonElement thread, string id, long now)
+    {
+        var subject = Field(thread, "subject");
+        if (Timestamp(thread, "updated_at") is not { } updated || updated < cutoff
+            || Text(Field(thread, "repository"), "full_name") is not { } name || RepositoryPath(name) is not { } path)
+        {
+            return null;
+        }
+        var reason = Text(thread, "reason") ?? "";
+        if (Text(subject, "type") == "PullRequest" && PullNumber(subject, path) is { } number)
+        {
+            return new(id, updated, reason, name, number, null, null, now, 0);
+        }
+        return reason == "ci_activity" && FailedWorkflow(Text(subject, "title")) is { } workflow
+            ? new(id, updated, reason, name, null, workflow.Name, workflow.Branch, now, 0) : null;
+    }
+
+    private async Task<bool> FindReviewAsync(GitHubThread thread, string path, int number, List<GitHubActivity> activities,
         CancellationToken cancellation)
     {
         var pullPath = $"{path}/pulls/{number.ToString(CultureInfo.InvariantCulture)}";
@@ -83,7 +125,7 @@ internal sealed class GitHubActivityScan(GitHubActivityClient client, Integratio
         var root = body.RootElement;
         if (!Field(root, "requested_reviewers").EnumerateArray().Any(IsOwner))
         {
-            return true;
+            return thread.Reason != "review_requested";
         }
         var title = Text(root, "title") ?? throw new InvalidDataException("GitHub omitted the pull request title.");
         var author = Text(Field(root, "user"), "login") ?? throw new InvalidDataException("GitHub omitted the pull request author.");
@@ -97,7 +139,7 @@ internal sealed class GitHubActivityScan(GitHubActivityClient client, Integratio
                 && (latest is null || occurred > latest.OccurredAt || (occurred == latest.OccurredAt && eventId > latestId)))
             {
                 latest = new($"review:{eventId.ToString(CultureInfo.InvariantCulture)}", "review_requested", occurred,
-                    repository, title, number, author);
+                    thread.Repository, title, number, author);
                 latestId = eventId;
             }
         });
@@ -106,31 +148,29 @@ internal sealed class GitHubActivityScan(GitHubActivityClient client, Integratio
             activities.Add(latest);
         }
         // An active review can appear in the inbox before its timeline event is visible.
-        return complete && latest is not null;
+        return complete && latest is not null && latest.OccurredAt >= cutoff
+            && (thread.Reason != "review_requested" || !knownActivity.ContainsKey(latest.Id)
+                || latest.OccurredAt >= thread.UpdatedAt - 5 * 60);
     }
 
-    private async Task<bool> FindFailuresAsync(string repository, string path, string workflow, string branch,
+    private async Task<long?> FindFailuresAsync(string repository, string path, string workflow, string branch, long now,
         List<GitHubActivity> activities, CancellationToken cancellation)
     {
         // The notification does not identify the run. It tells us which workflow and branch to inspect.
         // Include all matching failed runs with independently verified completion times.
-        var runs = new Dictionary<long, (long Attempt, bool FailedForOwner)>();
-        var url = $"{path}/actions/runs?branch={Uri.EscapeDataString(branch)}&per_page=100";
-        var complete = await ForEachAsync(url, "workflow_runs", cancellation, run =>
+        var runs = new Dictionary<long, GitHubWorkflowRun>();
+        var day = DateTimeOffset.FromUnixTimeSeconds(cutoff).UtcDateTime.Date;
+        // A run can spend 35 days in each execution and be rerun for 30 days after its initial run.
+        var oldest = new DateTimeOffset(day.AddDays(-100), TimeSpan.Zero).ToUnixTimeSeconds();
+        var newest = new DateTimeOffset(DateTimeOffset.FromUnixTimeSeconds(now).UtcDateTime.Date.AddDays(1), TimeSpan.Zero)
+            .ToUnixTimeSeconds() - 1;
+        var search = $"{path}/actions/runs?branch={Uri.EscapeDataString(branch)}&per_page=100";
+        if (!await FindWorkflowRunsAsync(search, oldest, newest, workflow, branch, now, runs, cancellation))
         {
-            if (Text(run, "name") == workflow && Text(run, "head_branch") == branch
-                && Number(run, "id") is > 0 and var id && Number(run, "run_attempt") is > 0 and var attempt
-                && Timestamp(run, "updated_at") >= cutoff)
-            {
-                runs.TryAdd(id, (attempt, FailedForOwner(run)));
-            }
-        });
-        if (!complete)
-        {
-            return false;
+            return null;
         }
 
-        var resolved = false;
+        long? latestCompletion = null;
         var missingCompletion = false;
         foreach (var (id, run) in runs)
         {
@@ -139,6 +179,12 @@ internal sealed class GitHubActivityScan(GitHubActivityClient client, Integratio
             {
                 var attemptId = attempt.ToString(CultureInfo.InvariantCulture);
                 var attemptPath = $"{path}/actions/runs/{runId}/attempts/{attemptId}";
+                var activityId = $"workflow:{runId}:{attemptId}";
+                if (knownActivity.TryGetValue(activityId, out var known))
+                {
+                    latestCompletion = Math.Max(latestCompletion ?? known, known);
+                    continue;
+                }
                 if (attempt == run.Attempt)
                 {
                     if (!run.FailedForOwner)
@@ -160,6 +206,7 @@ internal sealed class GitHubActivityScan(GitHubActivityClient client, Integratio
                     }
                 }
 
+
                 long? completion = null;
                 var jobsComplete = await ForEachAsync(attemptPath + "/jobs?per_page=100", "jobs", cancellation, job =>
                 {
@@ -174,16 +221,82 @@ internal sealed class GitHubActivityScan(GitHubActivityClient client, Integratio
                     continue;
                 }
 
-                resolved = true;
+                latestCompletion = Math.Max(latestCompletion ?? finished, finished);
                 if (finished >= cutoff)
                 {
-                    activities.Add(new($"workflow:{runId}:{attemptId}", "ci_failure", finished, repository, workflow, Branch: branch));
+                    activities.Add(new(activityId, "ci_failure", finished, repository, workflow, Branch: branch));
                 }
             }
         }
         // GitHub can expose the inbox entry before Actions exposes its completed jobs.
-        return resolved && !missingCompletion;
+        return missingCompletion ? null : latestCompletion;
     }
+
+    private async Task<bool> FindWorkflowRunsAsync(string search, long start, long end, string workflow, string branch,
+        long now, Dictionary<long, GitHubWorkflowRun> runs, CancellationToken cancellation)
+    {
+        var created = $"{FormatDate(start)}..{FormatDate(end)}";
+        string? url = $"{search}&created={Uri.EscapeDataString(created)}";
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        while (url is not null)
+        {
+            RequireNewPage(visited, url);
+            workflowPages.TryGetValue(url, out var cached);
+            using var page = await GetAsync(url, cancellation, cached?.Etag);
+            if (page is null)
+            {
+                return false;
+            }
+
+            GitHubWorkflowPage result;
+            if (page.Body is { } body)
+            {
+                var root = body.RootElement;
+                var entries = new List<GitHubWorkflowRun>();
+                foreach (var run in Field(root, "workflow_runs").EnumerateArray())
+                {
+                    if (Number(run, "id") is > 0 and var id && Number(run, "run_attempt") is > 0 and var attempt
+                        && Text(run, "name") is { } name && Text(run, "head_branch") is { } head
+                        && Timestamp(run, "updated_at") is { } updated)
+                    {
+                        entries.Add(new(id, attempt, name, head, updated, FailedForOwner(run)));
+                    }
+                }
+                result = new(page.Etag ?? "", page.Next, Number(root, "total_count"), entries.ToArray(), now);
+                if (page.Etag is null)
+                {
+                    workflowPages.Remove(url);
+                }
+            }
+            else
+            {
+                result = cached! with { Etag = page.Etag ?? cached.Etag, CheckedAt = now };
+            }
+            if (result.Etag.Length > 0)
+            {
+                workflowPages[url] = result;
+            }
+            // Filtered GitHub searches expose at most 1,000 runs. Partition dense ranges before paging.
+            if (visited.Count == 1 && result.Total >= 1000 && start < end)
+            {
+                var middle = start + (end - start) / 2;
+                return await FindWorkflowRunsAsync(search, middle + 1, end, workflow, branch, now, runs, cancellation)
+                    && await FindWorkflowRunsAsync(search, start, middle, workflow, branch, now, runs, cancellation);
+            }
+            foreach (var run in result.Runs)
+            {
+                if (run.Name == workflow && run.Branch == branch && run.UpdatedAt >= cutoff)
+                {
+                    runs.TryAdd(run.Id, run);
+                }
+            }
+            url = result.Next;
+        }
+        return true;
+    }
+
+    private static string FormatDate(long value) =>
+        DateTimeOffset.FromUnixTimeSeconds(value).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
     private async Task<bool> ForEachAsync(string? url, string? property, CancellationToken cancellation, Action<JsonElement> visit)
     {

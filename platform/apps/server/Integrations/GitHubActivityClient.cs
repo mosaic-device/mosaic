@@ -49,9 +49,11 @@ internal sealed class GitHubActivityClient(IHttpClientFactory clients, TimeProvi
         }
         if (response.StatusCode == HttpStatusCode.Forbidden && !inbox && !exhausted && retry == 0)
         {
-            using var error = await ReadAsync(response, linked.Token);
-            var message = GitHubPayload.Text(error.RootElement, "message");
-            if (message is not null && !message.Contains("rate limit", StringComparison.OrdinalIgnoreCase)
+            // GitHub or an intermediary can deny a repository with a plain-text or HTML body.
+            var message = await response.Content.ReadAsStringAsync(linked.Token);
+            if (!message.Contains("rate limit", StringComparison.OrdinalIgnoreCase)
+                && !message.Contains("rate-limit", StringComparison.OrdinalIgnoreCase)
+                && !message.Contains("too many requests", StringComparison.OrdinalIgnoreCase)
                 && !message.Contains("abuse", StringComparison.OrdinalIgnoreCase))
             {
                 return null; // The owner's token can be missing access to an individual repository.

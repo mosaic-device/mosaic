@@ -25,7 +25,7 @@ public sealed class MosaicDatabaseTests : IDisposable
 
         var applied = database.Migrate();
 
-        Assert.Equal([1, 2, 3, 4, 5, 6], applied);
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7], applied);
         Assert.True(File.Exists(DatabasePath));
         using var connection = database.OpenConnection();
         Assert.Equal(
@@ -44,7 +44,7 @@ public sealed class MosaicDatabaseTests : IDisposable
             ["id", "secret_hash", "paired_at", "revoked_at"],
             Strings(connection, "SELECT name FROM pragma_table_info('devices')"));
         Assert.Equal(
-            ["1:initial_admin_and_settings", "2:admin_sessions", "3:devices", "4:pending_notifications", "5:integrations", "6:github_activity"],
+            ["1:initial_admin_and_settings", "2:admin_sessions", "3:devices", "4:pending_notifications", "5:integrations", "6:github_activity", "7:github_thread_state"],
             Strings(connection, "SELECT version || ':' || name FROM schema_migrations ORDER BY version"));
     }
 
