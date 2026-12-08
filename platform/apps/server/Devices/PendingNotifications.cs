@@ -13,6 +13,7 @@ public enum NotificationEnqueueResult
     Expired,
     DeviceUnavailable,
     QueueFull,
+    ProducerUnavailable,
 }
 
 internal sealed record PendingNotification(long Sequence, string IntegrationKey, long ExpiresAt, Notification Notification);
@@ -23,7 +24,8 @@ internal sealed class PendingNotifications(MosaicDatabase database, TimeProvider
     internal const int MaxPendingPerDevice = 256;
 
     internal (NotificationEnqueueResult Result, IReadOnlyCollection<long> Devices) Enqueue(
-        string integrationKey, DateTimeOffset expiresAt, IReadOnlyList<NotificationTarget> targets)
+        string integrationKey, DateTimeOffset expiresAt, IReadOnlyList<NotificationTarget> targets,
+        Func<SqliteConnection, SqliteTransaction, bool>? complete)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(integrationKey);
         var payloads = targets.Select(target =>
@@ -92,6 +94,11 @@ internal sealed class PendingNotifications(MosaicDatabase database, TimeProvider
                 insert.ExecuteNonQuery();
             }
             devices.Add(payload.DeviceId);
+        }
+        // Producer state and queue rows commit together. A stale producer rolls the batch back.
+        if (complete is not null && !complete(connection, transaction))
+        {
+            return (NotificationEnqueueResult.ProducerUnavailable, Array.Empty<long>());
         }
         transaction.Commit();
         return (NotificationEnqueueResult.Accepted, devices);

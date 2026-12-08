@@ -104,6 +104,31 @@ public sealed class MosaicDatabase
         new(7, "github_thread_state", """
             ALTER TABLE github_poll_state ADD COLUMN threads TEXT NOT NULL DEFAULT '[]';
             """),
+        new(8, "github_notification_handoff", """
+            ALTER TABLE github_activity ADD COLUMN handled INTEGER NOT NULL DEFAULT 0 CHECK (handled IN (0, 1));
+            CREATE INDEX github_activity_unhandled
+                ON github_activity (integration_id, occurred_at, event_id) WHERE handled = 0;
+
+            CREATE TABLE github_review_notification_targets (
+                notification_id TEXT NOT NULL,
+                device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+                integration_id TEXT NOT NULL REFERENCES integrations (id) ON DELETE CASCADE,
+                account_id TEXT NOT NULL,
+                repository TEXT NOT NULL,
+                pull_number INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                PRIMARY KEY (notification_id, device_id)
+            ) STRICT;
+
+            CREATE INDEX github_review_notification_targets_expiry ON github_review_notification_targets (expires_at);
+
+            CREATE TRIGGER drop_revoked_device_review_targets
+            AFTER UPDATE OF revoked_at ON devices
+            WHEN NEW.revoked_at IS NOT NULL
+            BEGIN
+                DELETE FROM github_review_notification_targets WHERE device_id = NEW.id;
+            END;
+            """),
     ];
 
     /// <summary>How long a statement waits for another connection's lock unless told otherwise.</summary>

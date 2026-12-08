@@ -73,8 +73,13 @@ public sealed partial class NotificationQueue(
     /// </summary>
     public NotificationEnqueueResult Enqueue(
         string integrationKey, DateTimeOffset expiresAt, IReadOnlyList<NotificationTarget> targets)
+        => Enqueue(integrationKey, expiresAt, targets, null);
+
+    internal NotificationEnqueueResult Enqueue(
+        string integrationKey, DateTimeOffset expiresAt, IReadOnlyList<NotificationTarget> targets,
+        Func<SqliteConnection, SqliteTransaction, bool>? complete)
     {
-        var (result, devices) = _pending.Enqueue(integrationKey, expiresAt, targets);
+        var (result, devices) = _pending.Enqueue(integrationKey, expiresAt, targets, complete);
         lock (_workersLock)
         {
             foreach (var deviceId in devices)

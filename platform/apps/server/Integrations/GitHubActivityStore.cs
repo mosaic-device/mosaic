@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
+using Mosaic.Device.V1;
+using Mosaic.Server.Devices;
 using Mosaic.Server.Data;
 
 namespace Mosaic.Server.Integrations;
@@ -21,6 +23,7 @@ internal sealed partial class GitHubThreadJson : JsonSerializerContext { }
 internal sealed class GitHubActivityStore(MosaicDatabase database)
 {
     private const string IntegrationId = "github";
+    private const int ActivityRetention = 24 * 60 * 60;
 
     internal GitHubPollState Read()
     {
@@ -99,19 +102,81 @@ internal sealed class GitHubActivityStore(MosaicDatabase database)
             """, transaction);
         expire.Parameters.AddWithValue("$id", IntegrationId);
         // Keep a margin beyond the eligibility window for retries and modest clock adjustments.
-        expire.Parameters.AddWithValue("$cutoff", (object?)(state.LastScan - 24 * 60 * 60) ?? long.MinValue);
+        expire.Parameters.AddWithValue("$cutoff", (object?)(state.LastScan - ActivityRetention) ?? long.MinValue);
         expire.ExecuteNonQuery();
+        using var expireTargets = connection.CreateCommand("""
+            DELETE FROM github_review_notification_targets WHERE expires_at <= $now
+            """, transaction);
+        expireTargets.Parameters.AddWithValue("$now", (object?)state.LastScan ?? long.MinValue);
+        expireTargets.ExecuteNonQuery();
         transaction.Commit();
         return true;
     }
 
-    // #190 consumes these records without needing to understand GitHub's notification threads.
-    internal IReadOnlyList<GitHubActivity> ReadActivity()
+    internal void MarkHandled(string generation, string activityId)
     {
         using var connection = database.OpenConnection();
+        CompleteActivity(connection, null, generation, activityId);
+    }
+
+    internal bool MarkHandled(SqliteConnection connection, SqliteTransaction transaction, IntegrationCredential credential,
+        GitHubActivity activity, Notification notification, IReadOnlyList<NotificationTarget> targets)
+    {
+        if (!CompleteActivity(connection, transaction, credential.Generation, activity.Id))
+        {
+            return false;
+        }
+
+        if (notification.Actions.Count == 0 || activity.PullNumber is not { } number)
+        {
+            return true;
+        }
+
+        // The queue's expiry and receipt tombstone do not control how long a displayed action is usable.
+        using var insert = connection.CreateCommand("""
+            INSERT INTO github_review_notification_targets
+                (notification_id, device_id, integration_id, account_id, repository, pull_number, expires_at)
+            VALUES ($notification, $device, $id, $account, $repository, $pull, $expiry)
+            """, transaction);
+        insert.Parameters.AddWithValue("$notification", notification.Id);
+        var device = insert.Parameters.Add("$device", SqliteType.Integer);
+        insert.Parameters.AddWithValue("$id", IntegrationId);
+        insert.Parameters.AddWithValue("$account", credential.AccountId);
+        insert.Parameters.AddWithValue("$repository", activity.Repository);
+        insert.Parameters.AddWithValue("$pull", number);
+        insert.Parameters.AddWithValue("$expiry", activity.OccurredAt + ActivityRetention);
+        foreach (var target in targets)
+        {
+            device.Value = target.DeviceId;
+            insert.ExecuteNonQuery();
+        }
+        return true;
+    }
+
+    private static bool CompleteActivity(SqliteConnection connection, SqliteTransaction? transaction, string generation, string activityId)
+    {
         using var command = connection.CreateCommand("""
+            UPDATE github_activity SET handled = 1 WHERE integration_id = $id AND event_id = $event AND handled = 0
+                AND EXISTS (SELECT 1 FROM integrations WHERE id = $id AND generation = $generation AND rejected = 0)
+            """, transaction);
+        command.Parameters.AddWithValue("$id", IntegrationId);
+        command.Parameters.AddWithValue("$event", activityId);
+        command.Parameters.AddWithValue("$generation", generation);
+        return command.ExecuteNonQuery() == 1;
+    }
+
+    internal IReadOnlyList<GitHubActivity> ReadActivity() => ReadActivity(unhandledOnly: false);
+
+    internal IReadOnlyList<GitHubActivity> ReadUnhandled() => ReadActivity(unhandledOnly: true);
+
+    private IReadOnlyList<GitHubActivity> ReadActivity(bool unhandledOnly)
+    {
+        using var connection = database.OpenConnection();
+        var pending = unhandledOnly ? " AND handled = 0" : "";
+        using var command = connection.CreateCommand($"""
             SELECT event_id, kind, occurred_at, repository, title, pull_number, author, branch
-            FROM github_activity WHERE integration_id = $id ORDER BY occurred_at, event_id
+            FROM github_activity WHERE integration_id = $id{pending}
+            ORDER BY occurred_at, event_id
             """);
         command.Parameters.AddWithValue("$id", IntegrationId);
         using var reader = command.ExecuteReader();

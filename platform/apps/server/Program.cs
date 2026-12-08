@@ -41,6 +41,7 @@ builder.Services.AddHttpClient(GitHubDeviceLogin.ClientName, client => client.Ti
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<GitHubActivityClient>();
 builder.Services.AddSingleton<GitHubActivityStore>();
+builder.Services.AddSingleton<GitHubNotificationProducer>();
 builder.Services.AddHostedService<GitHubActivityPoller>();
 builder.Services.AddHttpClient(GitHubActivityClient.Name, client => client.Timeout = Timeout.InfiniteTimeSpan)
     .RemoveAllLoggers()
