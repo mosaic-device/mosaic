@@ -1,3 +1,4 @@
+#include "../display_text.hpp"
 #include "../flow.hpp"
 #include "../inbox.hpp"
 #include "../store.hpp"
@@ -251,6 +252,130 @@ void new_ones_wait_until_the_open_one_is_done() {
     // The last one closes the screen.
     assert(!flow.finish(70'000, false) && flow.view() == View::none);
 }
+
+// The fonts' glyphs: Latin-1 and Latin Extended-A, some punctuation, and the euro sign.
+bool latin(const void*, char32_t c) {
+    return (c >= 0x20 && c <= 0x7E) || (c >= 0xA0 && c <= 0x17F) || c == 0x2014 || c == 0x2026 || c == 0x20AC;
+}
+std::string shown(std::string_view text) {
+    return displayable(text, latin, nullptr);
+}
+const std::string P(kPlaceholder);
+
+void what_the_fonts_have_shows_as_is() {
+    assert(shown("Build failed on main") == "Build failed on main");
+    // "Cafe" with an acute e, an em dash, a euro sign and an ellipsis.
+    const std::string latin_text = "Caf\xC3\xA9 \xE2\x80\x94 5 \xE2\x82\xAC\xE2\x80\xA6";
+    assert(shown(latin_text) == latin_text);
+    assert(shown("").empty());
+}
+
+void each_missing_character_is_one_placeholder() {
+    // Cyrillic and Chinese: one per character, spaces and punctuation kept.
+    assert(shown("\xD0\x9F\xD1\x80\xD0\xB8 \xE4\xB8\x96\xE7\x95\x8C!") == P + P + P + " " + P + P + "!");
+    // An emoji, and two in a row.
+    assert(shown("Ship it \xF0\x9F\x9A\x80") == "Ship it " + P);
+    assert(shown("\xF0\x9F\x8E\x89\xF0\x9F\x8E\x89 done") == P + P + " done");
+    // A combining accent the fonts lack, after a letter they have.
+    assert(shown("e\xCC\x81") == "e" + P);
+    // The placeholder itself, sent as text, looks the same.
+    assert(shown(P) == P);
+}
+
+void a_whole_emoji_is_one_placeholder() {
+    // Thumbs up with a skin tone; a heart with its emoji variation selector.
+    assert(shown("\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD ok") == P + " ok");
+    assert(shown("\xE2\x9D\xA4\xEF\xB8\x8F") == P);
+    // A family: three people joined by zero-width joiners.
+    assert(shown("\xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7") == P);
+    // Two flags, each a pair of regional indicators.
+    assert(shown("\xF0\x9F\x87\xBA\xF0\x9F\x87\xB8\xF0\x9F\x87\xAB\xF0\x9F\x87\xB7") == P + P);
+    // England's flag: a black flag and tag characters.
+    assert(shown("\xF0\x9F\x8F\xB4\xF3\xA0\x81\xA7\xF3\xA0\x81\xA2\xF3\xA0\x81\xA5\xF3\xA0\x81\xAE\xF3\xA0\x81\xA7"
+                 "\xF3\xA0\x81\xBF")
+        == P);
+    // Text right after a joiner isn't swallowed.
+    assert(shown("\xF0\x9F\x91\xA8\xE2\x80\x8D"
+                 "a")
+        == P + "a");
+}
+
+void invisible_and_control_characters() {
+    // A variation selector after a letter the fonts have draws nothing; so do a zero-width
+    // space and a byte order mark.
+    assert(shown("\xC2\xA9\xEF\xB8\x8F") == "\xC2\xA9");
+    assert(shown("a\xE2\x80\x8B"
+                 "b\xEF\xBB\xBF")
+        == "ab");
+    // Tabs, CR and CR LF; other controls are visible.
+    assert(shown("a\tb\r\nc\rd\ne") == "a b\nc\nd\ne");
+    assert(shown("a\x01"
+                 "b\x7F"
+                 "c\xC2\x85")
+        == "a" + P + "b" + P + "c" + P);
+}
+
+void malformed_utf8_never_cuts_the_text() {
+    // A stray byte, a lone continuation byte, and a sequence cut short: one placeholder each.
+    assert(shown("a\xFF"
+                 "b")
+        == "a" + P + "b");
+    assert(shown("a\x80"
+                 "b")
+        == "a" + P + "b");
+    assert(shown("a\xE2\x82"
+                 "b")
+        == "a" + P + "b");
+    assert(shown("end\xF0\x9F\x9A") == "end" + P);
+    // Overlong forms, surrogates and values past U+10FFFF aren't characters.
+    assert(shown("\xC0\xAF"
+                 "x")
+        == P + P + "x");
+    assert(shown("\xED\xA0\x80"
+                 "x")
+        == P + P + P + "x");
+    assert(shown("\xF4\x90\x80\x80"
+                 "x")
+        == P + P + P + P + "x");
+    // A malformed byte after an emoji isn't taken as part of it.
+    assert(shown("\xF0\x9F\x9A\x80\xCC") == P + P);
+}
+
+// True if `text` is well-formed UTF-8 and `ok` accepts every character in it.
+bool each_character(std::string_view text, bool (*ok)(char32_t)) {
+    for (size_t at = 0; at < text.size();) {
+        const auto lead = static_cast<unsigned char>(text[at]);
+        const size_t length = lead < 0x80 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
+        if (at + length > text.size())
+            return false;
+        char32_t c = length == 1 ? lead : lead & (0x7F >> length);
+        for (size_t i = 1; i < length; ++i) {
+            const auto next = static_cast<unsigned char>(text[at + i]);
+            if ((next & 0xC0) != 0x80)
+                return false;
+            c = c << 6 | (next & 0x3F);
+        }
+        if (!ok(c))
+            return false;
+        at += length;
+    }
+    return true;
+}
+
+void any_bytes_become_drawable_text() {
+    // Random bytes, weighted toward UTF-8 lead and continuation bytes, always come out as
+    // text the font can draw.
+    uint32_t seed = 196;
+    const auto next = [&] { return seed = seed * 1'103'515'245u + 12'345u; };
+    for (int round = 0; round < 2'000; ++round) {
+        std::string bytes(next() % 48, '\0');
+        for (char& b : bytes) {
+            const uint32_t r = next() >> 16;
+            b = static_cast<char>(r % 3 == 0 ? 0x80 + r % 0x40 : r % 3 == 1 ? 0xC0 + r % 0x40 : r % 0x80);
+        }
+        assert(each_character(shown(bytes), [](char32_t c) { return c == '\n' || c == 0xFFFD || latin(nullptr, c); }));
+    }
+}
 } // namespace
 
 int main() {
@@ -268,5 +393,11 @@ int main() {
     incoming_then_detail_or_dismissed();
     an_untouched_notification_times_out();
     new_ones_wait_until_the_open_one_is_done();
+    what_the_fonts_have_shows_as_is();
+    each_missing_character_is_one_placeholder();
+    a_whole_emoji_is_one_placeholder();
+    invisible_and_control_characters();
+    malformed_utf8_never_cuts_the_text();
+    any_bytes_become_drawable_text();
     std::puts("Notification tests passed");
 }
