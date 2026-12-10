@@ -167,6 +167,7 @@ public sealed class GitHubApprovalTests
         await using var owner = Factory(handler);
         var device = TestDevice.Create();
         var id = Seed(owner, device, Notification);
+        owner.Time.Advance(TimeSpan.FromSeconds(10));
         var request = Request('3');
         var journal = new GitHubReviewAttemptStore(new MosaicDatabase(Path.Combine(owner.Directory, "mosaic.db")), owner.Time);
         var target = journal.FindTarget(id, Notification)!;
@@ -174,6 +175,7 @@ public sealed class GitHubApprovalTests
         Assert.NotNull(journal.StartSubmission(id, request, target, "generation", null, null));
 
         await using var restarted = Factory(handler, owner.Directory);
+        restarted.Time.Advance(TimeSpan.FromMinutes(2));
         await using var socket = await ConnectAsync(restarted, device);
         Assert.Equal(NotificationActionOutcome.Succeeded, (await Exchange(socket, request)).Outcome);
         Assert.Equal(NotificationActionOutcome.Succeeded, journal.Read(id, request.RequestId)!.Outcome);
@@ -181,8 +183,12 @@ public sealed class GitHubApprovalTests
         Assert.Equal(0, handler.Posts);
     }
 
-    [Fact]
-    public async Task PostTimeoutReconcilesACommittedApprovalWithinTheOriginalAttempt()
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(10, true)]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
+    public async Task PostTimeoutReconciliationAllowsBoundedClockSkew(int serverClockAheadSeconds, bool confirms)
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var handler = new Script(async (request, cancellation) =>
@@ -196,6 +202,7 @@ public sealed class GitHubApprovalTests
                 ? ReconciledReviews() : StandardRead(request);
         });
         await using var factory = Factory(handler);
+        factory.Time.Advance(TimeSpan.FromSeconds(serverClockAheadSeconds));
         var device = TestDevice.Create();
         Seed(factory, device, Notification);
         await using var socket = await ConnectAsync(factory, device);
@@ -203,8 +210,9 @@ public sealed class GitHubApprovalTests
         await Send(socket, request);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancel);
         factory.Time.Advance(TimeSpan.FromSeconds(5));
-        Assert.Equal(NotificationActionOutcome.Succeeded, (await ReadResult(socket, request)).Outcome);
-        Assert.Equal(NotificationActionOutcome.Succeeded, (await Exchange(socket, request)).Outcome);
+        var result = await ReadResult(socket, request);
+        Assert.Equal(confirms ? NotificationActionOutcome.Succeeded : NotificationActionOutcome.FailedRetryable, result.Outcome);
+        Assert.Equal(result, await Exchange(socket, request));
         Assert.Equal(1, handler.Posts);
     }
 
@@ -271,9 +279,11 @@ public sealed class GitHubApprovalTests
                 {
                     throw new HttpRequestException("The request outcome is uncertain.");
                 }
-                return Reply(Fixture("approve-post-simulated.json"));
+                return Reply(Fixture("approve-post-simulated.json",
+                    raw => raw.Replace("1000096", "1000098", StringComparison.Ordinal)));
             }
-            return Reply(request.RequestUri!.AbsolutePath == Pull ? Fixture("approve-requested.json") : ApprovedReviews());
+            // An approval with the exact ID seen before the POST never confirms its outcome.
+            return Reply(request.RequestUri!.AbsolutePath == Pull ? Fixture("approve-requested.json") : ReconciledReviews());
         });
         await using var factory = Factory(handler);
         var device = TestDevice.Create();

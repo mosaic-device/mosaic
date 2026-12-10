@@ -11,6 +11,7 @@ internal sealed partial class GitHubReviewActions(GitHubReviewAttemptStore store
     private const string Unreachable = "Couldn't reach GitHub";
     private const string Unavailable = "Action unavailable";
     private const int SubmissionSettleSeconds = 60;
+    private const int ReviewClockSkewSeconds = 30;
     private readonly Lock _gate = new();
     private readonly Dictionary<(long Device, string Request), Running> _running = [];
 
@@ -224,7 +225,9 @@ internal sealed partial class GitHubReviewActions(GitHubReviewAttemptStore store
 
     private static bool Confirms(GitHubPullReviewState state, ReviewSubmission submission) =>
         state.Approval is { SubmittedAt: { } at } approval
-        && at >= submission.StartedAt && approval.Id != submission.PriorApprovalId;
+        && approval.Id != submission.PriorApprovalId
+        // GitHub timestamps the review using a different clock.
+        && at >= submission.StartedAt - ReviewClockSkewSeconds;
 
     private static NotificationActionResult? Decision(NotificationActionRequest request, GitHubPullReviewState state,
         bool allowExistingApproval)
