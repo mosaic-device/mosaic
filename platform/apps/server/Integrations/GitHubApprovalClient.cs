@@ -7,7 +7,8 @@ using static Mosaic.Server.Integrations.GitHubPayload;
 
 namespace Mosaic.Server.Integrations;
 
-internal sealed record GitHubPullReviewState(bool Merged, bool Open, bool Requested, bool Approved);
+internal sealed record GitHubReview(long Id, long? SubmittedAt);
+internal sealed record GitHubPullReviewState(bool Merged, bool Open, bool Requested, GitHubReview? Approval);
 internal enum ApprovalFailureKind { Retryable, Rejected, AccessLost, Changed, Ambiguous }
 internal sealed class GitHubApprovalFailure(ApprovalFailureKind kind) : Exception
 {
@@ -32,12 +33,12 @@ internal sealed class GitHubApprovalClient(IHttpClientFactory clients, TimeProvi
         };
         if (!reconcile && (merged || !open))
         {
-            return new(merged, open, false, false);
+            return new(merged, open, false, null);
         }
 
         string? url = path + "/reviews?per_page=100";
         var visited = new HashSet<string>(StringComparer.Ordinal);
-        var approved = false;
+        GitHubReview? approval = null;
         while (url is not null)
         {
             if (!visited.Add(url))
@@ -49,11 +50,12 @@ internal sealed class GitHubApprovalClient(IHttpClientFactory clients, TimeProvi
             {
                 if (MatchesAccount(Field(review, "user"), target.AccountId))
                 {
-                    approved = Text(review, "state") switch
+                    approval = Text(review, "state") switch
                     {
-                        "APPROVED" => true,
-                        "CHANGES_REQUESTED" or "DISMISSED" => false,
-                        _ => approved,
+                        "APPROVED" when Number(review, "id") is > 0 and var reviewId =>
+                            new(reviewId, Timestamp(review, "submitted_at")),
+                        "CHANGES_REQUESTED" or "DISMISSED" => null,
+                        _ => approval,
                     };
                 }
             }
@@ -61,7 +63,7 @@ internal sealed class GitHubApprovalClient(IHttpClientFactory clients, TimeProvi
         }
         var requested = open && Field(root, "requested_reviewers").EnumerateArray()
             .Any(reviewer => MatchesAccount(reviewer, target.AccountId));
-        return new(merged, open, requested, approved);
+        return new(merged, open, requested, approval);
     }
 
     internal async Task ApproveAsync(ReviewTarget target, string token, CancellationToken cancellation)

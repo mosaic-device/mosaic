@@ -382,8 +382,9 @@ budget.
 An authenticated paired device can approve a PR through an unexpired review notification sent
 to that device. The server checks GitHub's current state and records the attempt in SQLite
 before submitting it. Replaying the same request ID retrieves the original result or joins the
-work in progress. If a submission's response is lost, Mosaic checks GitHub for an approval
-before reporting success and keeps a guard against repeating an unresolved write.
+work in progress, including a recorded result after the notification expires. If a submission's
+response is lost, Mosaic looks for a newly recorded approval. A fresh request can retry an
+unconfirmed write after a 60-second settling window and a new check of GitHub's review state.
 
 ## Build and run the Linux Native AOT container
 

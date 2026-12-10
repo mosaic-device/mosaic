@@ -163,6 +163,12 @@ public sealed class MosaicDatabase
                 ON github_review_attempts (account_id, repository COLLATE NOCASE, pull_number, expires_at)
                 WHERE uncertain = 1;
             """),
+        new(11, "github_review_submission_identity", """
+            ALTER TABLE github_review_attempts ADD COLUMN submitted_at INTEGER;
+            ALTER TABLE github_review_attempts ADD COLUMN prior_approval_id INTEGER;
+            UPDATE github_review_attempts SET submitted_at = expires_at - 86400
+                WHERE uncertain = 1;
+            """),
     ];
 
     /// <summary>How long a statement waits for another connection's lock unless told otherwise.</summary>

@@ -9,6 +9,8 @@ internal sealed partial class GitHubReviewActions(GitHubReviewAttemptStore store
     private const string GitHub = "github";
     private const string AccessLost = "GitHub access lost: reconnect in admin";
     private const string Unreachable = "Couldn't reach GitHub";
+    private const string Unavailable = "Action unavailable";
+    private const int SubmissionSettleSeconds = 60;
     private readonly Lock _gate = new();
     private readonly Dictionary<(long Device, string Request), Running> _running = [];
 
@@ -32,10 +34,7 @@ internal sealed partial class GitHubReviewActions(GitHubReviewAttemptStore store
         }
         try
         {
-            lock (_gate)
-            {
-                return Admit(device, request);
-            }
+            return Admit(device, request);
         }
         catch (Exception error)
         {
@@ -48,154 +47,202 @@ internal sealed partial class GitHubReviewActions(GitHubReviewAttemptStore store
     {
         var key = (device, request.RequestId);
         var previous = store.Read(device, request.RequestId);
-        if (previous is not null && (previous.NotificationId != request.NotificationId || previous.ActionId != request.ActionId))
+        if (previous is not null && !Matches(previous.NotificationId, previous.ActionId, request))
         {
             return Task.FromResult<NotificationActionResult?>(null);
         }
-        if (request.ActionId != "approve" || store.FindTarget(device, request.NotificationId) is not { } target)
-        {
-            return Answer(request, NotificationActionOutcome.FailedFinal, "Action unavailable");
-        }
+        // The journal already checked device and account ownership. A cached reply cannot start work.
         if (previous?.Outcome is { } outcome)
         {
             return Answer(request, outcome, previous.Reason);
         }
-        if (_running.TryGetValue(key, out var running))
+
+        var target = request.ActionId == "approve" ? store.FindTarget(device, request.NotificationId) : null;
+        TaskCompletionSource<NotificationActionResult?> completion;
+        lock (_gate)
         {
-            return running.Result;
+            if (_running.TryGetValue(key, out var running) && (target is not null || previous is not null))
+            {
+                return Matches(running.Notification, running.Action, request)
+                    ? running.Result : Task.FromResult<NotificationActionResult?>(null);
+            }
+            if (target is null || target.PullNumber <= 0 || GitHubActivityScan.RepositoryPath(target.Repository) is null
+                || target.Repository.Any(character => char.IsWhiteSpace(character) || char.IsControl(character)))
+            {
+                return Answer(request, NotificationActionOutcome.FailedFinal, Unavailable);
+            }
+            if (lifetime.ApplicationStopping.IsCancellationRequested || _running.Values.Any(item =>
+                item.Notification == request.NotificationId || SamePull(item.Target, target)))
+            {
+                return Task.FromResult<NotificationActionResult?>(Busy(request));
+            }
+            completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _running.Add(key, new(request.NotificationId, request.ActionId, target, completion.Task));
         }
-        if (lifetime.ApplicationStopping.IsCancellationRequested || _running.Values.Any(item =>
-            item.Notification == request.NotificationId || SamePull(item.Target, target)))
-        {
-            return Task.FromResult<NotificationActionResult?>(Busy(request));
-        }
-        if (previous is null && !store.Begin(device, request, target))
-        {
-            return Answer(request, NotificationActionOutcome.FailedFinal, "Action unavailable");
-        }
-        var task = Task.Run(() => ExecuteAsync(device, request, target));
-        _running.Add(key, new(request.NotificationId, target, task));
-        return task;
+
+        _ = CompleteAsync(device, request, target, completion);
+        return completion.Task;
     }
 
-    private async Task<NotificationActionResult?> ExecuteAsync(long device, NotificationActionRequest request, ReviewTarget target)
+    private async Task CompleteAsync(long device, NotificationActionRequest request, ReviewTarget target,
+        TaskCompletionSource<NotificationActionResult?> completion)
     {
-        var keepUncertain = true;
-        NotificationActionResult result;
+        NotificationActionResult? result;
         try
         {
-            using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(12), time);
-            var credential = integrations.ReadCredential(GitHub);
-            if (credential is null || credential.AccountId != target.AccountId)
-            {
-                result = Result(request, NotificationActionOutcome.FailedFinal, AccessLost);
-            }
-            else
-            {
-                (result, keepUncertain) = await ApproveAsync(device, request, target, credential, budget.Token);
-            }
+            result = await ExecuteAsync(device, request, target);
         }
         catch (Exception error)
         {
             LogUnexpected(error.GetType().Name);
-            result = Result(request, NotificationActionOutcome.FailedFinal, Unreachable);
+            result = Result(request, NotificationActionOutcome.FailedRetryable, Unreachable);
         }
 
         lock (_gate)
         {
-            try
-            {
-                store.Finish(device, result, target, keepUncertain);
-            }
-            catch (Exception error)
-            {
-                // If GitHub accepted the write, the previously committed marker still protects a replay.
-                LogUnexpected(error.GetType().Name);
-            }
-            finally
-            {
-                _running.Remove((device, request.RequestId));
-            }
+            _running.Remove((device, request.RequestId));
         }
-        return result;
+        completion.TrySetResult(result);
     }
 
-    private async Task<(NotificationActionResult Result, bool KeepUncertain)> ApproveAsync(long device,
-        NotificationActionRequest request, ReviewTarget target, IntegrationCredential credential, CancellationToken cancellation)
+    private async Task<NotificationActionResult?> ExecuteAsync(long device, NotificationActionRequest request, ReviewTarget target)
     {
-        var recovering = store.HasUncertainSubmission(target);
-        GitHubPullReviewState state;
+        // Read again after the reservation, in case a previous worker completed during admission.
+        var attempt = store.Read(device, request.RequestId);
+        if (attempt is not null && !Matches(attempt.NotificationId, attempt.ActionId, request))
+        {
+            return null;
+        }
+        if (attempt?.Outcome is { } existing)
+        {
+            return Result(request, existing, attempt.Reason);
+        }
+        if (attempt is null && !store.Begin(device, request, target))
+        {
+            return Result(request, NotificationActionOutcome.FailedFinal, Unavailable);
+        }
+
+        Execution finished;
         try
         {
-            state = await client.ReadAsync(target, credential.Token, recovering, cancellation);
+            using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(12), time);
+            var credential = integrations.ReadCredential(GitHub);
+            finished = credential is null || credential.AccountId != target.AccountId
+                ? new(Result(request, NotificationActionOutcome.FailedFinal, AccessLost), KeepUncertain: attempt?.Submission is not null)
+                : await ApproveAsync(device, request, target, credential, attempt?.Submission, budget.Token);
         }
         catch (Exception error)
         {
-            return (ProviderProblem(request, credential, error, recovering), recovering);
+            LogUnexpected(error.GetType().Name);
+            // Local admission failures must permit a fresh attempt. Preserve a marker from an earlier write.
+            finished = new(Result(request, NotificationActionOutcome.FailedRetryable, Unreachable), KeepUncertain: true);
         }
 
-        if (Decision(request, state, recovering) is { } decided)
+        try
         {
-            return (decided, recovering && decided.Outcome != NotificationActionOutcome.Succeeded);
+            store.Finish(device, finished.Result, finished.KeepUncertain, finished.Confirmed);
         }
-        if (recovering)
+        catch (Exception error)
         {
-            return (Result(request, NotificationActionOutcome.FailedFinal, Unreachable), true);
+            // A committed marker still prevents an unrecorded result from allowing a second POST.
+            LogUnexpected(error.GetType().Name);
+        }
+        return finished.Result;
+    }
+
+    private async Task<Execution> ApproveAsync(long device, NotificationActionRequest request, ReviewTarget target,
+        IntegrationCredential credential, ReviewSubmission? ownSubmission, CancellationToken cancellation)
+    {
+        var uncertain = ownSubmission ?? store.FindUncertainSubmission(target);
+        GitHubPullReviewState state;
+        try
+        {
+            state = await client.ReadAsync(target, credential.Token, reconcile: uncertain is not null, cancellation);
+        }
+        catch (Exception error)
+        {
+            return new(ProviderProblem(request, credential, error), KeepUncertain: uncertain is not null);
         }
 
-        if (cancellation.IsCancellationRequested)
+        if (uncertain is not null && Confirms(state, uncertain))
         {
-            return (Result(request, NotificationActionOutcome.FailedRetryable, Unreachable), false);
+            return new(Result(request, NotificationActionOutcome.Succeeded), Confirmed: uncertain);
         }
-        if (!store.StartSubmission(device, request, target, credential.Generation))
+        if (uncertain is not null && state.Open && !state.Merged
+            && time.GetUtcNow().ToUnixTimeSeconds() - uncertain.StartedAt < SubmissionSettleSeconds)
         {
-            return (Result(request, NotificationActionOutcome.FailedFinal, "Action unavailable"), false);
+            // The requested reviewer can disappear before the new review is visible in history.
+            return new(Result(request, NotificationActionOutcome.FailedRetryable, Unreachable), KeepUncertain: true);
+        }
+        if (Decision(request, state, allowExistingApproval: uncertain is null) is { } decided)
+        {
+            return new(decided, KeepUncertain: uncertain is not null);
+        }
+        if (ownSubmission is not null || cancellation.IsCancellationRequested)
+        {
+            return new(Result(request, NotificationActionOutcome.FailedRetryable, Unreachable), KeepUncertain: uncertain is not null);
+        }
+
+        var submission = store.StartSubmission(device, request, target, credential.Generation, state.Approval?.Id, uncertain);
+        if (submission is null)
+        {
+            return new(Result(request, NotificationActionOutcome.FailedFinal, Unavailable));
         }
 
         try
         {
             await client.ApproveAsync(target, credential.Token, cancellation);
-            return (Result(request, NotificationActionOutcome.Succeeded), false);
+            return new(Result(request, NotificationActionOutcome.Succeeded));
         }
         catch (GitHubApprovalFailure error) when (error.Kind is ApprovalFailureKind.Rejected or ApprovalFailureKind.AccessLost or ApprovalFailureKind.Retryable)
         {
-            return (ProviderProblem(request, credential, error, false), false);
+            return new(ProviderProblem(request, credential, error));
         }
         catch (Exception error)
         {
-            // A failed transport or malformed success response may still represent a committed review.
-            var uncertain = error is not GitHubApprovalFailure { Kind: ApprovalFailureKind.Changed };
+            var keep = error is not GitHubApprovalFailure { Kind: ApprovalFailureKind.Changed };
             try
             {
                 var current = await client.ReadAsync(target, credential.Token, reconcile: true, cancellation);
-                if (Decision(request, current, recovering: true) is { } resolved)
+                if (Confirms(current, submission))
                 {
-                    return (resolved, uncertain && resolved.Outcome != NotificationActionOutcome.Succeeded);
+                    return new(Result(request, NotificationActionOutcome.Succeeded), Confirmed: submission);
+                }
+                if ((!keep || current.Merged || !current.Open)
+                    && Decision(request, current, allowExistingApproval: false) is { } changed)
+                {
+                    return new(changed, KeepUncertain: keep);
                 }
             }
             catch (Exception reconcileError)
             {
-                return (ProviderProblem(request, credential, reconcileError, uncertain), uncertain);
+                return new(ProviderProblem(request, credential, reconcileError), KeepUncertain: keep);
             }
-            return (Result(request, NotificationActionOutcome.FailedFinal, Unreachable), uncertain);
+            return new(Result(request, NotificationActionOutcome.FailedRetryable, Unreachable), KeepUncertain: keep);
         }
     }
 
-    private static NotificationActionResult? Decision(NotificationActionRequest request, GitHubPullReviewState state, bool recovering)
+    private static bool Confirms(GitHubPullReviewState state, ReviewSubmission submission) =>
+        state.Approval is { SubmittedAt: { } at } approval
+        && at >= submission.StartedAt && approval.Id != submission.PriorApprovalId;
+
+    private static NotificationActionResult? Decision(NotificationActionRequest request, GitHubPullReviewState state,
+        bool allowExistingApproval)
     {
-        if (state.Approved && (recovering || state.Open && !state.Merged))
-        {
-            return Result(request, NotificationActionOutcome.Succeeded);
-        }
         if (state.Merged || !state.Open)
         {
             return Result(request, NotificationActionOutcome.FailedFinal, state.Merged ? "PR already merged" : "PR closed");
         }
-        return state.Requested ? null : Result(request, NotificationActionOutcome.FailedFinal, "Review no longer requested");
+        if (state.Requested)
+        {
+            return null;
+        }
+        return allowExistingApproval && state.Approval is not null
+            ? Result(request, NotificationActionOutcome.Succeeded)
+            : Result(request, NotificationActionOutcome.FailedFinal, "Review no longer requested");
     }
 
-    private NotificationActionResult ProviderProblem(NotificationActionRequest request, IntegrationCredential credential,
-        Exception error, bool uncertain)
+    private NotificationActionResult ProviderProblem(NotificationActionRequest request, IntegrationCredential credential, Exception error)
     {
         if (error is GitHubApprovalFailure provider)
         {
@@ -208,7 +255,7 @@ internal sealed partial class GitHubReviewActions(GitHubReviewAttemptStore store
                 return Result(request, NotificationActionOutcome.FailedFinal, AccessLost);
             }
         }
-        return Result(request, uncertain ? NotificationActionOutcome.FailedFinal : NotificationActionOutcome.FailedRetryable, Unreachable);
+        return Result(request, NotificationActionOutcome.FailedRetryable, Unreachable);
     }
 
     internal static NotificationActionResult Busy(NotificationActionRequest request) =>
@@ -220,6 +267,9 @@ internal sealed partial class GitHubReviewActions(GitHubReviewAttemptStore store
     private static NotificationActionResult Result(NotificationActionRequest request, NotificationActionOutcome outcome, string reason = "") =>
         new() { NotificationId = request.NotificationId, ActionId = request.ActionId, RequestId = request.RequestId, Outcome = outcome, Reason = reason };
 
+    private static bool Matches(string notification, string action, NotificationActionRequest request) =>
+        notification == request.NotificationId && action == request.ActionId;
+
     private static bool SamePull(ReviewTarget first, ReviewTarget second) =>
         first.AccountId == second.AccountId && first.PullNumber == second.PullNumber
         && string.Equals(first.Repository, second.Repository, StringComparison.OrdinalIgnoreCase);
@@ -227,5 +277,6 @@ internal sealed partial class GitHubReviewActions(GitHubReviewAttemptStore store
     [LoggerMessage(Level = LogLevel.Warning, Message = "GitHub approval operation failed with {ErrorType}.")]
     private partial void LogUnexpected(string errorType);
 
-    private sealed record Running(string Notification, ReviewTarget Target, Task<NotificationActionResult?> Result);
+    private sealed record Running(string Notification, string Action, ReviewTarget Target, Task<NotificationActionResult?> Result);
+    private sealed record Execution(NotificationActionResult Result, bool KeepUncertain = false, ReviewSubmission? Confirmed = null);
 }

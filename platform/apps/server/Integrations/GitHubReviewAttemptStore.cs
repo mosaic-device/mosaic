@@ -5,7 +5,9 @@ using Mosaic.Server.Data;
 namespace Mosaic.Server.Integrations;
 
 internal sealed record ReviewTarget(string AccountId, string Repository, int PullNumber, long ExpiresAt);
-internal sealed record ReviewAttempt(string NotificationId, string ActionId, NotificationActionOutcome? Outcome, string Reason);
+internal sealed record ReviewSubmission(long Device, string RequestId, long StartedAt, long? PriorApprovalId);
+internal sealed record ReviewAttempt(string NotificationId, string ActionId, NotificationActionOutcome? Outcome, string Reason,
+    ReviewSubmission? Submission);
 
 internal sealed class GitHubReviewAttemptStore(MosaicDatabase database, TimeProvider time)
 {
@@ -29,13 +31,18 @@ internal sealed class GitHubReviewAttemptStore(MosaicDatabase database, TimeProv
     {
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand("""
-            SELECT notification_id, action_id, outcome, reason
-            FROM github_review_attempts WHERE device_id = $device AND request_id = $request
+            SELECT a.notification_id, a.action_id, a.outcome, a.reason, a.submitted_at, a.prior_approval_id
+            FROM github_review_attempts a
+            JOIN devices d ON d.id = a.device_id AND d.revoked_at IS NULL
+            JOIN integrations i ON i.id = 'github' AND i.account_id = a.account_id
+            WHERE a.device_id = $device AND a.request_id = $request AND a.expires_at > $now
             """);
         BindRequest(command, device, requestId);
+        command.Parameters.AddWithValue("$now", time.GetUtcNow().ToUnixTimeSeconds());
         using var reader = command.ExecuteReader();
         return reader.Read() ? new(reader.GetString(0), reader.GetString(1),
-            reader.IsDBNull(2) ? null : (NotificationActionOutcome)reader.GetInt32(2), reader.GetString(3)) : null;
+            reader.IsDBNull(2) ? null : (NotificationActionOutcome)reader.GetInt32(2), reader.GetString(3),
+            reader.IsDBNull(4) ? null : new(device, requestId, reader.GetInt64(4), reader.IsDBNull(5) ? null : reader.GetInt64(5))) : null;
     }
 
     internal bool Begin(long device, NotificationActionRequest request, ReviewTarget target)
@@ -68,24 +75,43 @@ internal sealed class GitHubReviewAttemptStore(MosaicDatabase database, TimeProv
         return inserted;
     }
 
-    internal bool HasUncertainSubmission(ReviewTarget target)
+    internal ReviewSubmission? FindUncertainSubmission(ReviewTarget target)
     {
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand("""
-            SELECT 1 FROM github_review_attempts WHERE account_id = $account AND repository = $repository COLLATE NOCASE
-                AND pull_number = $pull AND uncertain = 1 AND expires_at > $now LIMIT 1
+            SELECT device_id, request_id, submitted_at, prior_approval_id
+            FROM github_review_attempts WHERE account_id = $account AND repository = $repository COLLATE NOCASE
+                AND pull_number = $pull AND uncertain = 1 AND expires_at > $now
+            ORDER BY submitted_at DESC LIMIT 1
             """);
         BindPull(command, target);
         command.Parameters.AddWithValue("$now", time.GetUtcNow().ToUnixTimeSeconds());
-        return command.ExecuteScalar() is not null;
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? new(reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2),
+            reader.IsDBNull(3) ? null : reader.GetInt64(3)) : null;
     }
 
-    internal bool StartSubmission(long device, NotificationActionRequest request, ReviewTarget target, string generation)
+    internal ReviewSubmission? StartSubmission(long device, NotificationActionRequest request, ReviewTarget target, string generation,
+        long? priorApprovalId, ReviewSubmission? reconciled)
     {
         using var connection = database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        if (reconciled is not null)
+        {
+            // The negative reconciliation and the replacement claim are one local state transition.
+            using var release = connection.CreateCommand("""
+                UPDATE github_review_attempts SET uncertain = 0
+                WHERE device_id = $device AND request_id = $request AND submitted_at = $started AND uncertain = 1
+                """, transaction);
+            BindRequest(release, reconciled.Device, reconciled.RequestId);
+            release.Parameters.AddWithValue("$started", reconciled.StartedAt);
+            release.ExecuteNonQuery();
+        }
+
+        var started = time.GetUtcNow().ToUnixTimeSeconds();
         using var command = connection.CreateCommand("""
-            UPDATE github_review_attempts SET uncertain = 1
-            WHERE device_id = $device AND request_id = $request AND outcome IS NULL
+            UPDATE github_review_attempts SET uncertain = 1, submitted_at = $started, prior_approval_id = $prior
+            WHERE device_id = $device AND request_id = $request AND outcome IS NULL AND submitted_at IS NULL
               AND NOT EXISTS (
                   SELECT 1 FROM github_review_attempts WHERE account_id = $account AND repository = $repository COLLATE NOCASE
                       AND pull_number = $pull AND uncertain = 1 AND expires_at > $now)
@@ -96,15 +122,22 @@ internal sealed class GitHubReviewAttemptStore(MosaicDatabase database, TimeProv
                   WHERE t.device_id = $device AND t.notification_id = $notification AND t.expires_at > $now
                     AND t.account_id = $account AND t.repository = $repository AND t.pull_number = $pull
                     AND i.generation = $generation AND i.rejected = 0)
-            """);
+            """, transaction);
         BindTarget(command, device, request.NotificationId);
         BindPull(command, target);
         command.Parameters.AddWithValue("$request", request.RequestId);
         command.Parameters.AddWithValue("$generation", generation);
-        return command.ExecuteNonQuery() == 1;
+        command.Parameters.AddWithValue("$started", started);
+        command.Parameters.AddWithValue("$prior", (object?)priorApprovalId ?? DBNull.Value);
+        if (command.ExecuteNonQuery() != 1)
+        {
+            return null;
+        }
+        transaction.Commit();
+        return new(device, request.RequestId, started, priorApprovalId);
     }
 
-    internal void Finish(long device, NotificationActionResult result, ReviewTarget target, bool keepUncertain)
+    internal void Finish(long device, NotificationActionResult result, bool keepUncertain, ReviewSubmission? confirmed)
     {
         using var connection = database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: false);
@@ -117,14 +150,14 @@ internal sealed class GitHubReviewAttemptStore(MosaicDatabase database, TimeProv
         command.Parameters.AddWithValue("$reason", result.Reason);
         command.Parameters.AddWithValue("$keep", keepUncertain);
         command.ExecuteNonQuery();
-        if (result.Outcome == NotificationActionOutcome.Succeeded)
+        if (confirmed is not null)
         {
             using var resolve = connection.CreateCommand("""
                 UPDATE github_review_attempts SET uncertain = 0, outcome = COALESCE(outcome, $success)
-                WHERE account_id = $account AND repository = $repository COLLATE NOCASE
-                    AND pull_number = $pull AND uncertain = 1
+                WHERE device_id = $device AND request_id = $request AND submitted_at = $started AND uncertain = 1
                 """, transaction);
-            BindPull(resolve, target);
+            BindRequest(resolve, confirmed.Device, confirmed.RequestId);
+            resolve.Parameters.AddWithValue("$started", confirmed.StartedAt);
             resolve.Parameters.AddWithValue("$success", (int)NotificationActionOutcome.Succeeded);
             resolve.ExecuteNonQuery();
         }

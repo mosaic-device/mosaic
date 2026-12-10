@@ -20,12 +20,12 @@ public sealed class GitHubApprovalTests
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task ApprovesOnceAndReturnsTheRecordedResultAfterRestart()
+    public async Task ApprovesOnceAndReplaysAfterRestartAndTargetExpiry()
     {
         var handler = Normal();
         await using var owner = Factory(handler);
         var device = TestDevice.Create();
-        Seed(owner, device, Notification);
+        Seed(owner, device, Notification, Now.AddSeconds(30));
         var request = Request('a');
         await using (var factory = Factory(handler, owner.Directory))
         {
@@ -37,10 +37,13 @@ public sealed class GitHubApprovalTests
         }
 
         await using var reopened = Factory(handler, owner.Directory);
+        reopened.Time.Advance(TimeSpan.FromMinutes(1));
         await using var reconnected = await ConnectAsync(reopened, device);
         await Send(reconnected, new NotificationActionRequest(request) { ActionId = "other" });
         var replay = await Exchange(reconnected, request);
         Assert.Equal(NotificationActionOutcome.Succeeded, replay.Outcome);
+        var fresh = await Exchange(reconnected, Request('d'));
+        Assert.Equal("Action unavailable", fresh.Reason);
         Assert.Equal(1, handler.Posts);
         Assert.Equal(3, handler.Requests);
     }
@@ -98,10 +101,11 @@ public sealed class GitHubApprovalTests
         Seed(factory, other, Notification);
         Seed(factory, device, "expired", Now.AddSeconds(-1));
         Seed(factory, device, "own");
+        Seed(factory, device, "bad-repository", repository: "invalid repository");
         await using var socket = await ConnectAsync(factory, device);
         // This malformed frame produces no correlated result and must leave the socket available.
         await Send(socket, new() { NotificationId = "own", ActionId = "approve", RequestId = "wrong length" });
-        foreach (var request in new[] { Request('d'), Request('e', "expired"), Request('f', "missing"), new NotificationActionRequest(Request('1', "own")) { ActionId = "rerun" } })
+        foreach (var request in new[] { Request('d'), Request('e', "expired"), Request('f', "missing"), Request('2', "bad-repository"), new NotificationActionRequest(Request('1', "own")) { ActionId = "rerun" } })
         {
             var result = await Exchange(socket, request);
             Assert.Equal(NotificationActionOutcome.FailedFinal, result.Outcome);
@@ -159,7 +163,7 @@ public sealed class GitHubApprovalTests
     public async Task RestartReconcilesAnUnfinishedSubmissionWithoutWritingAgain()
     {
         var handler = new Script((request, _) =>
-            Reply(request.RequestUri!.AbsolutePath == Pull ? Fixture("approve-withdrawn-simulated.json") : ApprovedReviews()));
+            Reply(request.RequestUri!.AbsolutePath == Pull ? Fixture("approve-withdrawn-simulated.json") : ReconciledReviews()));
         await using var owner = Factory(handler);
         var device = TestDevice.Create();
         var id = Seed(owner, device, Notification);
@@ -167,13 +171,13 @@ public sealed class GitHubApprovalTests
         var journal = new GitHubReviewAttemptStore(new MosaicDatabase(Path.Combine(owner.Directory, "mosaic.db")), owner.Time);
         var target = journal.FindTarget(id, Notification)!;
         Assert.True(journal.Begin(id, request, target));
-        Assert.True(journal.StartSubmission(id, request, target, "generation"));
+        Assert.NotNull(journal.StartSubmission(id, request, target, "generation", null, null));
 
         await using var restarted = Factory(handler, owner.Directory);
         await using var socket = await ConnectAsync(restarted, device);
         Assert.Equal(NotificationActionOutcome.Succeeded, (await Exchange(socket, request)).Outcome);
         Assert.Equal(NotificationActionOutcome.Succeeded, journal.Read(id, request.RequestId)!.Outcome);
-        Assert.False(journal.HasUncertainSubmission(target));
+        Assert.Null(journal.FindUncertainSubmission(target));
         Assert.Equal(0, handler.Posts);
     }
 
@@ -189,7 +193,7 @@ public sealed class GitHubApprovalTests
                 await Task.Delay(Timeout.InfiniteTimeSpan, cancellation);
             }
             return entered.Task.IsCompleted && request.RequestUri!.AbsolutePath.EndsWith("/reviews", StringComparison.Ordinal)
-                ? ApprovedReviews() : StandardRead(request);
+                ? ReconciledReviews() : StandardRead(request);
         });
         await using var factory = Factory(handler);
         var device = TestDevice.Create();
@@ -208,6 +212,7 @@ public sealed class GitHubApprovalTests
     public async Task AmbiguousPostKeepsItsFenceUntilTheOwnerApprovalCanBeVerified()
     {
         var approved = false;
+        var requestDisappeared = false;
         var handler = new Script((request, _) =>
         {
             if (request.Method == HttpMethod.Post)
@@ -216,9 +221,10 @@ public sealed class GitHubApprovalTests
             }
             if (approved && request.RequestUri!.AbsolutePath.EndsWith("/reviews", StringComparison.Ordinal))
             {
-                return Reply(ApprovedReviews());
+                return Reply(ReconciledReviews());
             }
-            return Reply(StandardRead(request));
+            return Reply(requestDisappeared && request.RequestUri!.AbsolutePath == Pull
+                ? Fixture("approve-withdrawn-simulated.json") : StandardRead(request));
         });
         await using var factory = Factory(handler);
         var device = TestDevice.Create();
@@ -226,16 +232,130 @@ public sealed class GitHubApprovalTests
         await using var socket = await ConnectAsync(factory, device);
         var first = Request('4');
         var uncertain = await Exchange(socket, first);
-        Assert.Equal(NotificationActionOutcome.FailedFinal, uncertain.Outcome);
+        Assert.Equal(NotificationActionOutcome.FailedRetryable, uncertain.Outcome);
         Assert.Equal("Couldn't reach GitHub", uncertain.Reason);
         Assert.Equal(uncertain, await Exchange(socket, first));
-        Assert.Equal(NotificationActionOutcome.FailedFinal, (await Exchange(socket, Request('5'))).Outcome);
+        requestDisappeared = true;
+        Assert.Equal(NotificationActionOutcome.FailedRetryable, (await Exchange(socket, Request('5'))).Outcome);
         Assert.Equal(1, handler.Posts);
 
         approved = true;
         Assert.Equal(NotificationActionOutcome.Succeeded, (await Exchange(socket, Request('6'))).Outcome);
         Assert.Equal(1, handler.Posts);
         Assert.Equal(uncertain, await Exchange(socket, first));
+    }
+
+    [Fact]
+    public async Task AnEarlierApprovalDoesNotSatisfyANewReviewRequest()
+    {
+        var handler = new Script((request, _) => Reply(request.Method == HttpMethod.Post
+            ? Fixture("approve-post-simulated.json")
+            : request.RequestUri!.AbsolutePath == Pull ? Fixture("approve-requested.json") : ApprovedReviews()));
+        await using var factory = Factory(handler);
+        var device = TestDevice.Create();
+        Seed(factory, device, Notification);
+        await using var socket = await ConnectAsync(factory, device);
+        Assert.Equal(NotificationActionOutcome.Succeeded, (await Exchange(socket, Request('4'))).Outcome);
+        Assert.Equal(1, handler.Posts);
+    }
+
+    [Fact]
+    public async Task FreshAttemptMayWriteAfterSettledNegativeReadButOriginalAttemptNeverDoes()
+    {
+        var writes = 0;
+        var handler = new Script((request, _) =>
+        {
+            if (request.Method == HttpMethod.Post)
+            {
+                if (Interlocked.Increment(ref writes) == 1)
+                {
+                    throw new HttpRequestException("The request outcome is uncertain.");
+                }
+                return Reply(Fixture("approve-post-simulated.json"));
+            }
+            return Reply(request.RequestUri!.AbsolutePath == Pull ? Fixture("approve-requested.json") : ApprovedReviews());
+        });
+        await using var factory = Factory(handler);
+        var device = TestDevice.Create();
+        Seed(factory, device, Notification);
+        await using var socket = await ConnectAsync(factory, device);
+        var original = Request('1');
+        var uncertain = await Exchange(socket, original);
+        Assert.Equal(NotificationActionOutcome.FailedRetryable, uncertain.Outcome);
+        Assert.Equal(NotificationActionOutcome.FailedRetryable, (await Exchange(socket, Request('2'))).Outcome);
+        Assert.Equal(1, handler.Posts);
+
+        factory.Time.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(uncertain, await Exchange(socket, original));
+        Assert.Equal(1, handler.Posts);
+        Assert.Equal(NotificationActionOutcome.Succeeded, (await Exchange(socket, Request('3'))).Outcome);
+        Assert.Equal(2, handler.Posts);
+        Assert.Equal(uncertain, await Exchange(socket, original));
+    }
+
+    [Fact]
+    public async Task UnfinishedReplayAfterRestartCannotResubmitEvenAfterSettling()
+    {
+        var handler = Normal();
+        await using var owner = Factory(handler);
+        var device = TestDevice.Create();
+        var id = Seed(owner, device, Notification);
+        var original = Request('4');
+        var journal = new GitHubReviewAttemptStore(new MosaicDatabase(Path.Combine(owner.Directory, "mosaic.db")), owner.Time);
+        var target = journal.FindTarget(id, Notification)!;
+        Assert.True(journal.Begin(id, original, target));
+        Assert.NotNull(journal.StartSubmission(id, original, target, "generation", null, null));
+
+        await using var reopened = Factory(handler, owner.Directory);
+        reopened.Time.Advance(TimeSpan.FromMinutes(2));
+        await using var socket = await ConnectAsync(reopened, device);
+        Assert.Equal(NotificationActionOutcome.FailedRetryable, (await Exchange(socket, original)).Outcome);
+        Assert.Equal(0, handler.Posts);
+        Assert.Equal(NotificationActionOutcome.Succeeded, (await Exchange(socket, Request('5'))).Outcome);
+        Assert.Equal(1, handler.Posts);
+    }
+
+    [Fact]
+    public async Task SqliteBusyBeforeSubmissionAllowsAFreshAttempt()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = new Script(async (request, cancellation) =>
+        {
+            if (request.Method == HttpMethod.Post)
+            {
+                return Fixture("approve-post-simulated.json");
+            }
+            if (request.RequestUri!.AbsolutePath.EndsWith("/reviews", StringComparison.Ordinal))
+            {
+                entered.TrySetResult();
+                await release.Task.WaitAsync(cancellation);
+            }
+            return StandardRead(request);
+        });
+        await using var factory = Factory(handler, busyTimeout: TimeSpan.FromSeconds(1));
+        var device = TestDevice.Create();
+        Seed(factory, device, Notification);
+        await using var socket = await ConnectAsync(factory, device);
+        var request = Request('4');
+        await Send(socket, request);
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+            using var connection = factory.Services.GetRequiredService<MosaicDatabase>().OpenConnection();
+            using var writer = connection.BeginTransaction(deferred: false);
+            release.TrySetResult();
+            var failed = await ReadResult(socket, request);
+            Assert.Equal(NotificationActionOutcome.FailedRetryable, failed.Outcome);
+            Assert.Equal("Couldn't reach GitHub", failed.Reason);
+            Assert.Equal(0, handler.Posts);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+        Assert.Equal(NotificationActionOutcome.Succeeded, (await Exchange(socket, Request('5'))).Outcome);
+        Assert.Equal(1, handler.Posts);
     }
 
     [Fact]
@@ -348,18 +468,23 @@ public sealed class GitHubApprovalTests
         return socket;
     }
 
-    private static DeviceApiFactory Factory(Script handler, string? directory = null)
+    private static DeviceApiFactory Factory(Script handler, string? directory = null, TimeSpan? busyTimeout = null)
     {
         var factory = new DeviceApiFactory(settings => settings["Integrations:CredentialKey"] = Key, directory, services =>
         {
             services.AddHttpClient(GitHubApprovalClient.ClientName).ConfigurePrimaryHttpMessageHandler(() => handler);
+            if (busyTimeout is { } timeout)
+            {
+                services.AddSingleton(provider => new MosaicDatabase(
+                    provider.GetRequiredService<IConfiguration>()[MosaicDatabase.PathKey]!, timeout));
+            }
             services.Remove(services.Single(service => service.ImplementationType == typeof(GitHubActivityPoller)));
         });
         factory.Time.SetUtcNow(Now);
         return factory;
     }
 
-    private static long Seed(DeviceApiFactory factory, TestDevice device, string id, DateTimeOffset? expires = null)
+    private static long Seed(DeviceApiFactory factory, TestDevice device, string id, DateTimeOffset? expires = null, string repository = Repository)
     {
         var database = new MosaicDatabase(Path.Combine(factory.Directory, "mosaic.db"));
         database.Migrate();
@@ -380,7 +505,7 @@ public sealed class GitHubApprovalTests
         command.Parameters.AddWithValue("$notification", id);
         command.Parameters.AddWithValue("$device", deviceId);
         command.Parameters.AddWithValue("$account", Account);
-        command.Parameters.AddWithValue("$repository", Repository);
+        command.Parameters.AddWithValue("$repository", repository);
         command.Parameters.AddWithValue("$expires", (expires ?? Now.AddHours(1)).ToUnixTimeSeconds());
         command.ExecuteNonQuery();
         return deviceId;
@@ -393,6 +518,8 @@ public sealed class GitHubApprovalTests
         Fixture(request.RequestUri!.AbsolutePath == Pull ? pull : "approve-no-reviews.json");
 
     private static HttpResponseMessage ApprovedReviews() => Fixture("approve-existing-review.json");
+
+    private static HttpResponseMessage ReconciledReviews() => Fixture("approve-post-simulated.json", raw => $"[{raw}]");
 
     private static HttpResponseMessage Fixture(string name, Func<string, string>? fill = null) => GitHubIntegrationTests.Fixture(name, fill);
 
