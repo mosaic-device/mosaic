@@ -22,3 +22,11 @@ Tokens, codes, names, emails, profile pictures, IDs, commit hashes and signature
 | `pull-3`, `pull-3-timeline`                     | Pull request 3, with only a review request                                                           |
 
 The `review-requests` files keep only the pull request notifications from each response. The rest are unfiltered.
+
+## Approval responses for #191
+
+The approval fixtures retain only fields used by the server. Account IDs, logins, review IDs and repository paths use the same sample names as the other fixtures.
+
+- The requested PR and empty review history are sanitized GitHub GET responses from the notification spike repository.
+- The closed PR, merged PR, and approval in review history are sanitized read-only GET responses from Mosaic. The fixtures map these independent snapshots onto the same test PR.
+- The withdrawn-request snapshot and the approval POST response are simulated. The signed-in reviewer authored the spike PRs, so a real approval POST and the withdrawal transition need a disposable PR owned by a second account.

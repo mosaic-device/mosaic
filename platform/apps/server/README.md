@@ -377,6 +377,14 @@ expired rows on startup and once a minute while running. During graceful shutdow
 stops starting attempts and commits receipts from active attempts within the host's shutdown
 budget.
 
+### GitHub approval from the device
+
+An authenticated paired device can approve a PR through an unexpired review notification sent
+to that device. The server checks GitHub's current state and records the attempt in SQLite
+before submitting it. Replaying the same request ID retrieves the original result or joins the
+work in progress. If a submission's response is lost, Mosaic checks GitHub for an approval
+before reporting success and keeps a guard against repeating an unresolved write.
+
 ## Build and run the Linux Native AOT container
 
 Prerequisite: Docker Desktop running Linux containers, or Docker Engine on Linux.
