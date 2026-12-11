@@ -29,4 +29,5 @@ The approval fixtures retain only fields used by the server. Account IDs, logins
 
 - The requested PR and empty review history are sanitized GitHub GET responses from the notification spike repository.
 - The closed PR, merged PR, and approval in review history are sanitized read-only GET responses from Mosaic. The fixtures map these independent snapshots onto the same test PR.
-- The withdrawn-request snapshot and the approval POST response are simulated. The signed-in reviewer authored the spike PRs, so a real approval POST and the withdrawal transition need a disposable PR owned by a second account.
+- `approve-withdrawn` is a spike PR captured on December 10, 2026, after its author withdrew the owner's review request.
+- `approve-post` is the review GitHub recorded on December 11, 2026, when a paired device approved a spike PR through Mosaic. It was read back from the PR's review list, which returns the same review object as the approval `POST`.

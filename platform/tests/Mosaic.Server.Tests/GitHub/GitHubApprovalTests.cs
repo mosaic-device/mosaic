@@ -16,7 +16,7 @@ public sealed class GitHubApprovalTests
     private const string Repository = "example-org/example-repo";
     private const string Pull = "/repos/" + Repository + "/pulls/1";
     private static readonly string Key = Convert.ToBase64String(new byte[32]);
-    private static readonly DateTimeOffset Now = new(2026, 12, 10, 18, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Now = new(2026, 12, 11, 20, 45, 48, TimeSpan.Zero);
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -51,7 +51,7 @@ public sealed class GitHubApprovalTests
     [Theory]
     [InlineData("approve-closed.json", "PR closed")]
     [InlineData("approve-merged.json", "PR already merged")]
-    [InlineData("approve-withdrawn-simulated.json", "Review no longer requested")]
+    [InlineData("approve-withdrawn.json", "Review no longer requested")]
     public async Task CurrentPullStateReturnsItsFinalReason(string fixture, string reason)
     {
         var handler = Normal(pull: fixture);
@@ -72,7 +72,7 @@ public sealed class GitHubApprovalTests
         {
             if (request.RequestUri!.AbsolutePath == Pull)
             {
-                return Reply(Fixture("approve-withdrawn-simulated.json"));
+                return Reply(Fixture("approve-withdrawn.json"));
             }
             if (request.RequestUri.Query.Contains("page=2", StringComparison.Ordinal))
             {
@@ -127,7 +127,7 @@ public sealed class GitHubApprovalTests
             }
             entered.TrySetResult();
             await release.Task.WaitAsync(cancellation);
-            return Fixture("approve-post-simulated.json");
+            return Fixture("approve-post.json");
         });
         await using var factory = Factory(handler);
         var first = TestDevice.Create();
@@ -163,7 +163,7 @@ public sealed class GitHubApprovalTests
     public async Task RestartReconcilesAnUnfinishedSubmissionWithoutWritingAgain()
     {
         var handler = new Script((request, _) =>
-            Reply(request.RequestUri!.AbsolutePath == Pull ? Fixture("approve-withdrawn-simulated.json") : ReconciledReviews()));
+            Reply(request.RequestUri!.AbsolutePath == Pull ? Fixture("approve-withdrawn.json") : ReconciledReviews()));
         await using var owner = Factory(handler);
         var device = TestDevice.Create();
         var id = Seed(owner, device, Notification);
@@ -232,7 +232,7 @@ public sealed class GitHubApprovalTests
                 return Reply(ReconciledReviews());
             }
             return Reply(requestDisappeared && request.RequestUri!.AbsolutePath == Pull
-                ? Fixture("approve-withdrawn-simulated.json") : StandardRead(request));
+                ? Fixture("approve-withdrawn.json") : StandardRead(request));
         });
         await using var factory = Factory(handler);
         var device = TestDevice.Create();
@@ -257,7 +257,7 @@ public sealed class GitHubApprovalTests
     public async Task AnEarlierApprovalDoesNotSatisfyANewReviewRequest()
     {
         var handler = new Script((request, _) => Reply(request.Method == HttpMethod.Post
-            ? Fixture("approve-post-simulated.json")
+            ? Fixture("approve-post.json")
             : request.RequestUri!.AbsolutePath == Pull ? Fixture("approve-requested.json") : ApprovedReviews()));
         await using var factory = Factory(handler);
         var device = TestDevice.Create();
@@ -279,7 +279,7 @@ public sealed class GitHubApprovalTests
                 {
                     throw new HttpRequestException("The request outcome is uncertain.");
                 }
-                return Reply(Fixture("approve-post-simulated.json",
+                return Reply(Fixture("approve-post.json",
                     raw => raw.Replace("1000096", "1000098", StringComparison.Ordinal)));
             }
             // An approval with the exact ID seen before the POST never confirms its outcome.
@@ -334,7 +334,7 @@ public sealed class GitHubApprovalTests
         {
             if (request.Method == HttpMethod.Post)
             {
-                return Fixture("approve-post-simulated.json");
+                return Fixture("approve-post.json");
             }
             if (request.RequestUri!.AbsolutePath.EndsWith("/reviews", StringComparison.Ordinal))
             {
@@ -522,14 +522,14 @@ public sealed class GitHubApprovalTests
     }
 
     private static Script Normal(string pull = "approve-requested.json") => new((request, _) => Reply(request.Method == HttpMethod.Post
-        ? Fixture("approve-post-simulated.json") : StandardRead(request, pull)));
+        ? Fixture("approve-post.json") : StandardRead(request, pull)));
 
     private static HttpResponseMessage StandardRead(HttpRequestMessage request, string pull = "approve-requested.json") =>
         Fixture(request.RequestUri!.AbsolutePath == Pull ? pull : "approve-no-reviews.json");
 
     private static HttpResponseMessage ApprovedReviews() => Fixture("approve-existing-review.json");
 
-    private static HttpResponseMessage ReconciledReviews() => Fixture("approve-post-simulated.json", raw => $"[{raw}]");
+    private static HttpResponseMessage ReconciledReviews() => Fixture("approve-post.json", raw => $"[{raw}]");
 
     private static HttpResponseMessage Fixture(string name, Func<string, string>? fill = null) => GitHubIntegrationTests.Fixture(name, fill);
 

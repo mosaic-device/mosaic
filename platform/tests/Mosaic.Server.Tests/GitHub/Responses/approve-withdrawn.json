@@ -3,8 +3,8 @@
   "status": 200,
   "headers": {},
   "body": {
-    "state": "open",
     "merged": false,
-    "requested_reviewers": []
+    "requested_reviewers": [],
+    "state": "open"
   }
 }
