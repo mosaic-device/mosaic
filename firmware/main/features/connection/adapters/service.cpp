@@ -13,6 +13,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <string_view>
 
 #include "esp_event.h"
@@ -36,11 +37,12 @@ namespace {
     // The task wakes at least this often, so a lost queue slot only delays an event.
     constexpr uint64_t kMaxWaitMs = 1'000;
 
-    enum class Kind : uint8_t { wifi_up, wifi_down, opened, ended, frame };
+    enum class Kind : uint8_t { wifi_up, wifi_down, opened, ended, frame, send_action };
     struct Event {
         Kind kind;
         uint32_t attempt = 0;
         Reply reply { };
+        notifications::ActionRequest request { };
     };
 
     QueueHandle_t s_queue = nullptr;
@@ -152,9 +154,18 @@ namespace {
                 return event.attempt == attempt_ ? policy_.opened(now) : Action::none;
             case Kind::ended:
                 return event.attempt == attempt_ ? closed() : Action::none;
+            case Kind::send_action:
+                send(event.request);
+                return Action::none;
             case Kind::frame:
                 if (event.attempt != attempt_)
                     return Action::none;
+                if (event.reply.frame == Frame::action_result) {
+                    // Results travel only after paired; the screen ignores any it didn't ask for.
+                    if (policy_.application_frames_allowed())
+                        notifications::store::post_result(event.reply.action_result);
+                    return Action::none;
+                }
                 if (event.reply.frame == Frame::notification) {
                     receive(event.reply.notification);
 #ifdef MOSAIC_CONNECTION_STACK_TRACE
@@ -288,6 +299,24 @@ namespace {
                 events::post_notification(first);
         }
 
+        // Notification Delivery Protocol, section 5: only once paired. One that can't be sent
+        // comes back with an unknown outcome, so the screen shows it couldn't be confirmed.
+        void send(const notifications::ActionRequest& request) {
+            std::array<uint8_t, kSendLimit> frame { };
+            const size_t length = policy_.application_frames_allowed() ? encode_action_request(request, frame) : 0;
+            const bool sent = length > 0 && websocket::send(std::span<const uint8_t>(frame.data(), length));
+            ESP_LOGI(kTag, "Action %s on notification %s: %s", request.action_id.data(), request.notification_id.data(),
+                sent ? "sent" : "not sent");
+            if (sent)
+                return;
+            notifications::ActionResult unsent;
+            unsent.notification_id = request.notification_id;
+            unsent.action_id = request.action_id;
+            unsent.request_id = request.request_id;
+            unsent.outcome = notifications::Outcome::unknown;
+            notifications::store::post_result(unsent);
+        }
+
         Action send_connect() {
             std::array<uint8_t, kSendLimit> frame { };
             const size_t length = encode_connect(s_credential.secret, frame);
@@ -336,6 +365,17 @@ namespace {
         connection.run();
     }
 } // namespace
+
+bool send_action(const notifications::ActionRequest& request) {
+    if (!s_queue)
+        return false;
+    // An Event holds a whole notification: too big for the UI task's stack.
+    static std::mutex lock;
+    static Event event { .kind = Kind::send_action };
+    const std::lock_guard guard(lock);
+    event.request = request;
+    return post(event);
+}
 
 esp_err_t start() {
     if (s_queue)
