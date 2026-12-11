@@ -1,5 +1,6 @@
 #pragma once
 
+#include "actions.hpp"
 #include "notification.hpp"
 
 #include <cstddef>
@@ -24,5 +25,11 @@ bool take(Notification& out);
 bool pending();
 // See Inbox::clear_waiting().
 void clear_waiting();
+
+// Results of notification actions, from the connection to the detail screen, which matches
+// them to what it sent. Holds the last few; a newer one replaces the oldest unread.
+void post_result(const ActionResult& result);
+// The oldest unread result, if any.
+bool take_result(ActionResult& out);
 
 } // namespace mosaic::features::notifications::store

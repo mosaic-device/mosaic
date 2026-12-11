@@ -251,6 +251,22 @@ void new_ones_wait_until_the_open_one_is_done() {
     // The last one closes the screen.
     assert(!flow.finish(70'000, false) && flow.view() == View::none);
 }
+
+void results_wait_for_the_screen_oldest_first() {
+    ActionResult out;
+    while (store::take_result(out)) { }
+    for (char c : std::string("abcde")) {
+        ActionResult result;
+        copy_text(result.request_id, std::string(1, c));
+        store::post_result(result);
+    }
+    // Room for four: the oldest gave way.
+    for (char c : std::string("bcde")) {
+        assert(store::take_result(out));
+        assert(out.request_id[0] == c);
+    }
+    assert(!store::take_result(out));
+}
 } // namespace
 
 int main() {
@@ -268,5 +284,6 @@ int main() {
     incoming_then_detail_or_dismissed();
     an_untouched_notification_times_out();
     new_ones_wait_until_the_open_one_is_done();
+    results_wait_for_the_screen_oldest_first();
     std::puts("Notification tests passed");
 }
