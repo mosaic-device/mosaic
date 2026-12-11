@@ -63,6 +63,7 @@ function IntegrationCard({ loaded }: { loaded: LoadedIntegration }) {
     checkError,
     ending,
     clearEnding,
+    markUnverified,
     replace,
     refresh,
   } = useIntegration(
@@ -331,7 +332,12 @@ function IntegrationCard({ loaded }: { loaded: LoadedIntegration }) {
       </Card>
       <DisconnectIntegrationDialog
         integration={disconnecting}
-        onClose={() => setDisconnecting(null)}
+        onClose={(failure) => {
+          setDisconnecting(null)
+          // It may have gone through, so the card can't vouch for the
+          // status until the next check answers.
+          if (failure && mayHaveGoneThrough(failure)) markUnverified(failure)
+        }}
         onDisconnected={(result) => {
           justDisconnected.current = true
           setFailure(null)

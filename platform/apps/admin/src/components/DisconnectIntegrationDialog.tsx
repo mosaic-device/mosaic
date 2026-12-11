@@ -33,7 +33,8 @@ function DisconnectIntegrationDialog({
   onCloseAutoFocus,
 }: {
   integration: Integration | null
-  onClose: () => void
+  /** Closed without a disconnect; `failure` is the last try's error, if any. */
+  onClose: (failure: ApiError | null) => void
   onDisconnected: (result: DisconnectResult) => void
   onCloseAutoFocus: (event: Event) => void
 }) {
@@ -48,7 +49,7 @@ function DisconnectIntegrationDialog({
   function close() {
     if (pending) return
     setFailure(null)
-    onClose()
+    onClose(failure)
   }
 
   async function disconnect() {

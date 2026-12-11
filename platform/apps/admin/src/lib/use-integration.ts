@@ -78,6 +78,9 @@ type Controls = {
  * - `replace(next)` takes an action's answer, which is at least as new as
  *   any check in flight, so that check is dropped.
  * - `ending` says how a wait this hook watched ended (see `advance`).
+ * - `markUnverified(error)` is for an action that may have gone through
+ *   without an answer: the last integration stays, but counts as
+ *   unconfirmed (`checkError`) until the next check answers.
  * - A newer `loaded` (the route loaded again) replaces the state in place.
  */
 export function useIntegration(
@@ -89,6 +92,7 @@ export function useIntegration(
   checkError: unknown
   ending: WaitEnding | null
   clearEnding: () => void
+  markUnverified: (error: unknown) => void
   replace: (next: Integration) => void
   refresh: () => void
 } {
@@ -217,12 +221,17 @@ export function useIntegration(
     setState((previous) => ({ ...previous, ending: null }))
   }, [])
 
+  const markUnverified = useCallback((error: unknown) => {
+    setState((previous) => ({ ...previous, checkError: error }))
+  }, [])
+
   return {
     integration: state.integration,
     reportedAt: state.reportedAt,
     checkError: state.checkError,
     ending: state.ending,
     clearEnding,
+    markUnverified,
     replace,
     refresh,
   }

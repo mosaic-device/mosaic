@@ -130,9 +130,12 @@ describe('Integrations page', () => {
     expect(helpLink()).toBeTruthy()
   })
 
-  it('keeps the code after the browser clock passes expiresAt', async () => {
+  it('keeps the code and keeps checking after the browser clock passes expiresAt', async () => {
     vi.setSystemTime(Date.parse(github.waiting.waiting.expiresAt) + 10_000)
-    await openIntegrations(integrationsResponse(github.waiting))
+    const { calls } = await openIntegrations(
+      integrationsResponse(github.waiting),
+      integrationResponse(github.waiting),
+    )
 
     const github_ = within(card())
     expect(github_.getByText('WDJB-MJHT')).toBeTruthy()
@@ -140,6 +143,10 @@ describe('Integrations page', () => {
       github_.getByText('The code has expired. Checking with the server…'),
     ).toBeTruthy()
     expect(github_.getByText('Waiting for you')).toBeTruthy()
+    // The server decides when the wait is over, so checks go on.
+    await wait(5000)
+    expect(calls.at(-1)?.url).toBe('/api/integrations/github')
+    expect(github_.getByText('WDJB-MJHT')).toBeTruthy()
   })
 
   it('asks to finish on the service for a wait type it does not know', async () => {
@@ -856,6 +863,28 @@ describe('disconnecting GitHub', () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(button('Disconnect')),
     )
+  })
+
+  it('stops looking connected when a failed disconnect is cancelled', async () => {
+    await openIntegrations(
+      integrationsResponse(github.connected),
+      new TypeError('Failed to fetch'),
+    )
+    const dialog = await openDisconnect()
+    confirmDisconnect(dialog)
+    await within(dialog).findByRole('alert')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await dialogClosed()
+
+    // It may have gone through, so the card can't vouch for Connected.
+    expect(
+      within(card()).getByText(
+        `Connected as of ${shortTime.format(WAIT_STARTED)}`,
+      ),
+    ).toBeTruthy()
+    expect(card().querySelector('.bg-success')).toBeNull()
+    expect(within(card()).getByRole('alert')).toBeTruthy()
   })
 
   it('opens login on a 401', async () => {

@@ -207,6 +207,20 @@ describe('useIntegration', () => {
     })
   })
 
+  it('treats the last answer as unconfirmed after an unconfirmed action', async () => {
+    stubFetch(integrationResponse(github.connected))
+    const { result } = renderIntegration(github.connected)
+    const failure = new ApiError({ kind: 'unavailable' })
+
+    act(() => result.current.markUnverified(failure))
+
+    expect(result.current.integration).toEqual(github.connected)
+    expect(result.current.checkError).toBe(failure)
+    expect(result.current.reportedAt).toBe(WAIT_STARTED)
+    await wait(IDLE_CHECK_MS)
+    expect(result.current.checkError).toBeNull()
+  })
+
   it('drops an ending once the status moves on', async () => {
     stubFetch(integrationResponse(github.needsAttention))
     const { result } = renderIntegration(github.waiting)
