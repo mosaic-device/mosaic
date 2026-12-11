@@ -8,6 +8,9 @@
 #include "../../provisioning/adapters/settings_store.hpp"
 #include "../../../events/bus.hpp"
 #include "../../../support/secure_erase.hpp"
+#ifdef MOSAIC_DEBUG_TRIGGERS
+#include "../../debug_triggers/commands.hpp"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -367,6 +370,13 @@ namespace {
 } // namespace
 
 bool send_action(const notifications::ActionRequest& request) {
+#ifdef MOSAIC_DEBUG_TRIGGERS
+    // The server never sent a sample, so it would only answer that the action is unavailable.
+    if (std::string_view(request.notification_id.data()).starts_with(debug_triggers::kSamplePrefix)) {
+        ESP_LOGI(kTag, "Action on a sample notification: answer with trigger result");
+        return true;
+    }
+#endif
     if (!s_queue)
         return false;
     // An Event holds a whole notification: too big for the UI task's stack.
