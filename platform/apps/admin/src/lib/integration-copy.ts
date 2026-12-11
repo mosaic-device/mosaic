@@ -1,6 +1,7 @@
 import { GitPullRequest, Plug, type LucideIcon } from 'lucide-react'
 import type { Integration, IntegrationStatus } from '@/api/integrations'
 import type { StatusTone } from '@/components/StatusIndicator'
+import type { WaitEnding } from '@/lib/use-integration'
 
 /**
  * What a card says that's specific to one service. Status, buttons and the
@@ -79,6 +80,38 @@ export function copyFor(
   integration: Pick<Integration, 'id' | 'name'>,
 ): IntegrationCopy {
   return COPY[integration.id] ?? plainCopy(integration.name)
+}
+
+export type MessageTone = 'success' | 'neutral' | 'warning'
+
+/**
+ * What the card says when a wait it watched ended without the owner ending
+ * it. A `lastAttempt` this app doesn't know reads like `failed`.
+ */
+export function endingMessage(
+  ending: WaitEnding,
+  name: string,
+): { text: string; tone: MessageTone } {
+  if (ending.kind === 'connected') {
+    return { text: `Connected as ${ending.account}.`, tone: 'success' }
+  }
+  switch (ending.lastAttempt) {
+    case 'expired':
+      return {
+        text: 'The code expired before it was entered. Connect again for a new code.',
+        tone: 'neutral',
+      }
+    case 'denied':
+      return {
+        text: `You declined on ${name}, so Mosaic wasn't connected.`,
+        tone: 'neutral',
+      }
+    default:
+      return {
+        text: `${name} ended the attempt without connecting. Try again.`,
+        tone: 'warning',
+      }
+  }
 }
 
 /** Each status's words and dot. The words carry the meaning. */

@@ -1,36 +1,166 @@
 import { useRouter } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
+import {
+  isUnauthenticated,
+  mayHaveGoneThrough,
+  type ApiError,
+} from '@/api/errors'
+import {
+  cancelIntegration,
+  connectIntegration,
+  type IntegrationStatus,
+} from '@/api/integrations'
+import { useApiAction } from '@/api/use-api-action'
+import { ApiErrorNotice } from '@/components/ApiErrorNotice'
+import { CardMessage } from '@/components/CardMessage'
+import { DismissButton } from '@/components/DismissButton'
 import { ExternalLink } from '@/components/ExternalLink'
 import { StatusIndicator } from '@/components/StatusIndicator'
 import { WaitingSteps } from '@/components/WaitingSteps'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { copyFor, STATUS_DISPLAY } from '@/lib/integration-copy'
+import { copyFor, endingMessage, STATUS_DISPLAY } from '@/lib/integration-copy'
 import { useIntegration, type LoadedIntegration } from '@/lib/use-integration'
+
+const reportedAtFormat = new Intl.DateTimeFormat(undefined, {
+  timeStyle: 'short',
+})
+
+type Action = 'connect' | 'reconnect' | 'cancel'
+
+const PENDING_LABELS: Record<Action, string> = {
+  connect: 'Connecting…',
+  reconnect: 'Reconnecting…',
+  cancel: 'Cancelling…',
+}
+
+/**
+ * An action that failed, and the status it's about. It goes away when the
+ * status changes to another one, since it no longer applies.
+ */
+type Failure = { error: ApiError; action: Action; status: IntegrationStatus }
 
 /**
  * One integration on the Integrations page: its name and status, what that
  * status means, and that status's buttons (Admin API Contract, section 6).
  * The card keeps itself current and changes in place as the status does.
+ *
+ * Every action's answer is the integration as it is now, which may not be
+ * what the action asked for: Connect and Cancel race the owner on the
+ * service. The card shows whatever the server answered, and says how a wait
+ * ended when it watched one end.
  */
 function IntegrationCard({ loaded }: { loaded: LoadedIntegration }) {
   const router = useRouter()
-  const { integration } = useIntegration(
+  const {
+    integration,
+    reportedAt,
+    checkError,
+    ending,
+    clearEnding,
+    replace,
+    refresh,
+  } = useIntegration(
     loaded,
     // The route guard asks again and opens login with a way back here.
     () => void router.invalidate(),
   )
+  const { id, name } = integration
+  const action = useApiAction((which: Action, signal: AbortSignal) =>
+    which === 'cancel'
+      ? cancelIntegration(id, signal)
+      : connectIntegration(id, signal),
+  )
+  const [running, setRunning] = useState<Action | null>(null)
+  const [failure, setFailure] = useState<Failure | null>(null)
+  const [shownStatus, setShownStatus] = useState(integration.status)
+  // Counts requests to move focus once the card has rendered.
+  const [focusRequest, setFocusRequest] = useState(0)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const messageRef = useRef<HTMLParagraphElement>(null)
+  const status = useRef(integration.status)
+
+  // The buttons change with the status, so the one the owner was on may be
+  // gone. An error about the old status no longer applies.
+  if (integration.status !== shownStatus) {
+    setShownStatus(integration.status)
+    setFocusRequest((count) => count + 1)
+    if (failure && failure.status !== integration.status) setFailure(null)
+  }
+
+  useEffect(() => {
+    status.current = integration.status
+  }, [integration.status])
+
+  // Focus goes to what just happened, or else the card's first button, but
+  // only from inside the card or from a button that went away: never from
+  // somewhere else on the page.
+  useEffect(() => {
+    const card = cardRef.current
+    if (focusRequest === 0 || !card) return
+    const active = document.activeElement
+    if (active && active !== document.body && !card.contains(active)) return
+    const target =
+      messageRef.current ??
+      card.querySelector<HTMLElement>('button:not(:disabled)')
+    target?.focus()
+  }, [focusRequest])
+
+  async function act(which: Action) {
+    if (action.pending) return
+    setRunning(which)
+    setFailure(null)
+    clearEnding()
+    const result = await action.run(which)
+    if (result.status === 'success') {
+      replace(result.data.integration)
+      return
+    }
+    if (result.status !== 'error') return
+    const { error } = result
+    // The guard asks again: a session that ended opens login, and a session
+    // that's fine stays here to show the error.
+    if (isUnauthenticated(error)) await router.invalidate()
+    if (error.code === 'integration_connected') {
+      // Connected elsewhere meanwhile: the error explains the change the
+      // check is about to show.
+      setFailure({ error, action: which, status: 'connected' })
+      refresh()
+      return
+    }
+    setFailure({ error, action: which, status: status.current })
+  }
+
+  function dismiss(clear: () => void) {
+    clear()
+    setFocusRequest((count) => count + 1)
+  }
+
   const copy = copyFor(integration)
-  const { name } = integration
   const account = integration.account?.name ?? ''
-  const status = STATUS_DISPLAY[integration.status]
+  const display = STATUS_DISPLAY[integration.status]
+  const stale = checkError !== null && checkError !== undefined
+  const asOf = reportedAtFormat.format(reportedAt)
+  const message = ending ? endingMessage(ending, name) : null
+  const label = (which: Action, idle: string) =>
+    action.pending && running === which ? PENDING_LABELS[which] : idle
 
   return (
-    <Card className="gap-0 py-5">
+    <Card ref={cardRef} className="gap-0 py-5">
       <CardContent className="grid gap-4 px-5">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           {/* Sized like Home's card titles, below the page title. */}
           <h2 className="text-base font-medium">{name}</h2>
-          <StatusIndicator tone={status.tone}>{status.label}</StatusIndicator>
+          {/* A failed check can't vouch for the status, so it isn't green. */}
+          {stale && integration.status !== 'waiting' ? (
+            <StatusIndicator tone="neutral">
+              {display.label} as of {asOf}
+            </StatusIndicator>
+          ) : (
+            <StatusIndicator tone={display.tone}>
+              {display.label}
+            </StatusIndicator>
+          )}
         </div>
         {integration.status === 'not_connected' &&
           (copy.about || copy.access) && (
@@ -57,17 +187,35 @@ function IntegrationCard({ loaded }: { loaded: LoadedIntegration }) {
         )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           {integration.status === 'not_connected' && (
-            <Button>Connect {name}</Button>
+            <Button
+              disabled={action.pending}
+              onClick={() => void act('connect')}
+            >
+              {label('connect', `Connect ${name}`)}
+            </Button>
           )}
           {integration.status === 'waiting' && (
-            <Button variant="secondary">Cancel</Button>
+            <Button
+              variant="secondary"
+              disabled={action.pending}
+              onClick={() => void act('cancel')}
+            >
+              {label('cancel', 'Cancel')}
+            </Button>
           )}
           {integration.status === 'needs_attention' && (
-            <Button>Reconnect</Button>
+            <Button
+              disabled={action.pending}
+              onClick={() => void act('reconnect')}
+            >
+              {label('reconnect', 'Reconnect')}
+            </Button>
           )}
           {(integration.status === 'connected' ||
             integration.status === 'needs_attention') && (
-            <Button variant="secondary">Disconnect</Button>
+            <Button variant="secondary" disabled={action.pending}>
+              Disconnect
+            </Button>
           )}
           {copy.help && (
             <ExternalLink href={copy.help.href} className="text-sm">
@@ -75,6 +223,39 @@ function IntegrationCard({ loaded }: { loaded: LoadedIntegration }) {
             </ExternalLink>
           )}
         </div>
+        {message && (
+          <CardMessage
+            ref={messageRef}
+            tone={message.tone}
+            onDismiss={() => dismiss(clearEnding)}
+          >
+            {message.text}
+          </CardMessage>
+        )}
+        {failure && (
+          <ApiErrorNotice
+            error={failure.error}
+            action={
+              <DismissButton
+                label="Dismiss error"
+                onClick={() => dismiss(() => setFailure(null))}
+              />
+            }
+          >
+            {mayHaveGoneThrough(failure.error) && (
+              <p>
+                {failure.action === 'cancel'
+                  ? "The server didn't confirm the cancel. Try again."
+                  : "The server didn't confirm. Connecting again is safe and reuses the same code."}
+              </p>
+            )}
+          </ApiErrorNotice>
+        )}
+        <ApiErrorNotice error={checkError}>
+          {integration.status === 'waiting' && (
+            <p>Still waiting as of {asOf}. This page keeps trying.</p>
+          )}
+        </ApiErrorNotice>
       </CardContent>
     </Card>
   )

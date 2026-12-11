@@ -97,3 +97,12 @@ export function isAbortError(error: unknown): boolean {
 export function isUnauthenticated(error: unknown): boolean {
   return isApiError(error) && error.code === 'unauthenticated'
 }
+
+/**
+ * True when a request may have gone through without the app hearing back:
+ * no answer, one the app couldn't read, or a server error partway through.
+ * Pages say so, since the change may already have happened.
+ */
+export function mayHaveGoneThrough(error: ApiError): boolean {
+  return error.kind !== 'problem' || error.code === 'internal_error'
+}
