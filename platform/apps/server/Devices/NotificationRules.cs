@@ -91,9 +91,7 @@ public static class NotificationRules
     /// <summary>Null when the result meets the wire contract, otherwise which rule it breaks.</summary>
     internal static string? Check(NotificationActionResult result)
     {
-        if (!IsNotificationId(result.NotificationId) || !IsActionId(result.ActionId)
-            || result.RequestId.Length != RequestIdLength
-            || !result.RequestId.All(character => character is (>= '0' and <= '9') or (>= 'a' and <= 'f')))
+        if (!ValidActionIds(result.NotificationId, result.ActionId, result.RequestId))
         {
             return "The action result must carry a valid notification ID, action ID and request ID.";
         }
@@ -107,6 +105,13 @@ public static class NotificationRules
             _ => "An action result must have a recognized outcome.",
         };
     }
+
+    internal static bool ValidActionRequest(NotificationActionRequest request) =>
+        ValidActionIds(request.NotificationId, request.ActionId, request.RequestId);
+
+    private static bool ValidActionIds(string notification, string action, string request) =>
+        IsNotificationId(notification) && IsActionId(action) && request.Length == RequestIdLength
+        && request.All(character => character is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
 
     private static bool IsNotificationId(string value)
         => value.Length is > 0 and <= MaxIdLength && value.All(character => character is >= ' ' and <= '~');

@@ -5,6 +5,7 @@ using Google.Protobuf;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Mosaic.Device.V1;
+using Mosaic.Server.Integrations;
 
 namespace Mosaic.Server.Devices;
 
@@ -118,12 +119,13 @@ public static class DeviceEndpoint
 }
 
 /// <summary>Runs one device connection from its first frame until it closes.</summary>
-public sealed partial class DeviceConnectionHandler(
+internal sealed partial class DeviceConnectionHandler(
     DeviceConnectionOptions options,
     DevicePairing pairing,
     PairingCodes codes,
     DeviceConnections connections,
     NotificationQueue notifications,
+    GitHubReviewActions actions,
     TimeProvider time,
     IHostApplicationLifetime lifetime,
     IOptions<HostOptions> host,
@@ -136,6 +138,7 @@ public sealed partial class DeviceConnectionHandler(
     // Left of the host's shutdown limit for handlers to return and the host to finish stopping.
     private static readonly TimeSpan ShutdownMargin = TimeSpan.FromSeconds(1);
 
+    private const int MaxPendingActionResults = 8;
     private static readonly Task<DeviceSignal> NoSignal = new TaskCompletionSource<DeviceSignal>().Task;
 
     // Completes when the server starts shutting down. One for every connection: a wait made per
@@ -374,20 +377,22 @@ public sealed partial class DeviceConnectionHandler(
     /// <summary>
     /// After the handshake reply. While <paramref name="code"/> is set the device is pending:
     /// any frame from it is a protocol error, and its code is replaced at expiry. Once paired, it
-    /// is sent notifications handed to its connection, and their receipts are matched; other
+    /// is sent notifications, matches their receipts, and can request notification actions; other
     /// frames this server doesn't handle yet are ignored (section 7).
     /// </summary>
     private async Task ConnectedAsync(
         Link link, Task stopping, DeviceConnection connection, ValidConnect connect, PendingCode? code)
     {
         var signal = connection.NextSignalAsync(CancellationToken.None).AsTask();
+        var pendingActions = new Dictionary<(string Request, string Notification, string Action), Task<NotificationActionResult?>>();
+        Task actionReady = NoSignal;
         while (true)
         {
             using var expiryCancel = new CancellationTokenSource();
             var expiry = code is null
                 ? NoSignal
                 : Task.Delay(Until(code), time, expiryCancel.Token);
-            await Task.WhenAny(link.Receive, signal, expiry, stopping);
+            await Task.WhenAny(link.Receive, signal, expiry, stopping, actionReady);
             await expiryCancel.CancelAsync();
 
             // WhenAny favours whichever ready task is listed first, which would let a steady
@@ -397,6 +402,18 @@ public sealed partial class DeviceConnectionHandler(
             {
                 await CloseAsync(link, WebSocketCloseStatus.EndpointUnavailable);
                 return;
+            }
+
+            if (next == Wake.Frame && actionReady.IsCompleted)
+            {
+                var completed = pendingActions.First(item => item.Value.IsCompleted);
+                pendingActions.Remove(completed.Key);
+                actionReady = pendingActions.Count == 0 ? NoSignal : Task.WhenAny(pendingActions.Values);
+                if (await completed.Value is { } result)
+                {
+                    await SendActionResultAsync(link, result);
+                }
+                continue;
             }
 
             if (next == Wake.Frame)
@@ -417,6 +434,25 @@ public sealed partial class DeviceConnectionHandler(
                 if (received.PayloadCase == DeviceToBackendEnvelope.PayloadOneofCase.NotificationReceipt)
                 {
                     connection.Resolve(received.NotificationReceipt);
+                }
+                else if (received.NotificationActionRequest is { } request && connection.PairedDeviceId is { } deviceId
+                    && NotificationRules.ValidActionRequest(request))
+                {
+                    var key = (request.RequestId, request.NotificationId, request.ActionId);
+                    if (pendingActions.ContainsKey(key))
+                    {
+                        continue;
+                    }
+                    if (pendingActions.Count == MaxPendingActionResults)
+                    {
+                        await SendActionResultAsync(link, GitHubReviewActions.Busy(request));
+                    }
+                    else
+                    {
+                        // The server owns the accepted action even if this socket closes. This loop alone writes its result.
+                        pendingActions.Add(key, Task.Run(() => actions.HandleAsync(deviceId, request)));
+                        actionReady = Task.WhenAny(pendingActions.Values);
+                    }
                 }
 
                 continue;
@@ -492,7 +528,7 @@ public sealed partial class DeviceConnectionHandler(
 
     /// <summary>
     /// After <c>paired</c>, any decodable frame other than a second <c>connect</c> is accepted:
-    /// a receipt is matched to its notification and anything this server doesn't handle yet is
+    /// receipts and actions are dispatched and anything this server doesn't handle yet is
     /// ignored (section 7). Null means the frame is a protocol error.
     /// </summary>
     private static DeviceToBackendEnvelope? ReadAfterPairing(Frame frame)
@@ -537,6 +573,11 @@ public sealed partial class DeviceConnectionHandler(
             link,
             reason == ConnectionRejectReason.CredentialRevoked ? WebSocketCloseStatus.NormalClosure : WebSocketCloseStatus.PolicyViolation);
     }
+
+    private static Task SendActionResultAsync(Link link, NotificationActionResult result) =>
+        NotificationRules.Check(result) is null
+            ? SendAsync(link, new BackendToDeviceEnvelope { NotificationActionResult = result })
+            : Task.CompletedTask;
 
     private static async Task SendAsync(Link link, BackendToDeviceEnvelope envelope)
     {

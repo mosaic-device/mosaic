@@ -1,0 +1,14 @@
+{
+  "url": "https://api.github.com/repos/example-org/example-repo/pulls/1/reviews",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "id": 1000096,
+    "user": {
+      "login": "octo-owner",
+      "id": 1000006
+    },
+    "state": "APPROVED",
+    "submitted_at": "2026-12-11T20:45:48Z"
+  }
+}
