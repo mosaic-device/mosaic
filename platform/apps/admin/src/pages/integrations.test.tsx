@@ -8,6 +8,7 @@ import {
   unauthenticatedResponse,
 } from '@/test/fetch-stub'
 import {
+  disconnectedResponse,
   github,
   integrationResponse,
   integrationsResponse,
@@ -549,7 +550,10 @@ describe('connecting GitHub', () => {
     expect(alert.textContent).toContain(
       "The server didn't confirm. Connecting again is safe and reuses the same code.",
     )
-    expect(button('Connect GitHub')).toBeTruthy()
+    // The button lost focus while disabled; it gets it back to retry.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(button('Connect GitHub')),
+    )
   })
 
   it('dismissing an error puts focus on the first button', async () => {
@@ -680,5 +684,191 @@ describe('connecting GitHub', () => {
 
     expect(await within(card()).findByText('WDJB-MJHT')).toBeTruthy()
     expect(calls.at(-1)?.url).toBe('/api/integrations/github/connect')
+  })
+})
+
+/** Opens the Disconnect dialog from the card whose heading is `name`. */
+async function openDisconnect(name = 'GitHub'): Promise<HTMLElement> {
+  fireEvent.click(
+    within(card(name)).getByRole('button', { name: 'Disconnect' }),
+  )
+  return screen.findByRole('alertdialog', { name: `Disconnect ${name}?` })
+}
+
+function confirmDisconnect(dialog: HTMLElement) {
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Disconnect' }))
+}
+
+async function dialogClosed() {
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+}
+
+describe('disconnecting GitHub', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: WAIT_STARTED, shouldAdvanceTime: true })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('asks first, says GitHub will email, then shows the result', async () => {
+    const { calls } = await openIntegrations(
+      integrationsResponse(github.connected),
+      disconnectedResponse(true),
+    )
+
+    const dialog = await openDisconnect()
+
+    expect(dialog.textContent).toContain(
+      "Mosaic stops watching octocat's activity right away and asks GitHub to revoke its access. GitHub will email you that access was revoked. Notifications that haven't reached your Mosaic yet are dropped.",
+    )
+    expect(calls).toHaveLength(2)
+    confirmDisconnect(dialog)
+    await dialogClosed()
+    expect(calls.at(-1)?.url).toBe('/api/integrations/github/disconnect')
+    expect(calls.at(-1)?.init.method).toBe('POST')
+    expect(message()?.textContent).toContain('GitHub disconnected.')
+    expect(within(card()).getByText('Not connected')).toBeTruthy()
+    expect(button('Connect GitHub')).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(message()))
+  })
+
+  it('does not promise an email from needs attention', async () => {
+    await openIntegrations(integrationsResponse(github.needsAttention))
+
+    const dialog = await openDisconnect()
+
+    expect(dialog.textContent).toContain(
+      "Mosaic forgets octocat and deletes its saved access. GitHub already stopped accepting it, so there's nothing to revoke.",
+    )
+    expect(dialog.textContent).not.toMatch(/email/)
+  })
+
+  it('points to GitHub settings when GitHub did not confirm', async () => {
+    await openIntegrations(
+      integrationsResponse(github.connected),
+      disconnectedResponse(false),
+    )
+
+    confirmDisconnect(await openDisconnect())
+    await dialogClosed()
+
+    const result = message()
+    expect(result?.textContent).toContain(
+      "Mosaic deleted its access, but GitHub didn't confirm the revoke. Remove Mosaic in your GitHub settings",
+    )
+    expect(result?.textContent).toMatch(/to be sure\.$/)
+    const link = within(result as HTMLElement).getByRole('link', {
+      name: /your GitHub settings/,
+    })
+    expect(link.getAttribute('href')).toBe(
+      'https://github.com/settings/applications',
+    )
+  })
+
+  it('asks for removal on the service for one it does not know', async () => {
+    const otherConnected = {
+      ...other,
+      status: 'connected',
+      account: { name: 'sam' },
+    }
+    await openIntegrations(
+      integrationsResponse(otherConnected),
+      jsonResponse({ integration: other, revoked: false }),
+    )
+
+    const dialog = await openDisconnect('Other')
+
+    expect(dialog.textContent).toContain(
+      'Mosaic stops using sam right away and asks Other to revoke its access.',
+    )
+    confirmDisconnect(dialog)
+    await dialogClosed()
+    const result = card('Other').querySelector('p[tabindex="-1"]')
+    expect(result?.textContent).toContain(
+      "Mosaic deleted its access, but Other didn't confirm the revoke. Remove Mosaic on Other to be sure.",
+    )
+  })
+
+  it('stays open while it waits for the server', async () => {
+    const disconnect = deferred()
+    await openIntegrations(
+      integrationsResponse(github.connected),
+      disconnect.answer,
+    )
+    const dialog = await openDisconnect()
+
+    confirmDisconnect(dialog)
+
+    const pending = await within(dialog).findByRole('button', {
+      name: 'Disconnecting…',
+    })
+    expect((pending as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(screen.getByRole('alertdialog')).toBe(dialog)
+    disconnect.send(disconnectedResponse(true))
+    await dialogClosed()
+  })
+
+  it('stays open after a failure and can be retried', async () => {
+    await openIntegrations(
+      integrationsResponse(github.connected),
+      new TypeError('Failed to fetch'),
+      disconnectedResponse(true),
+    )
+    const dialog = await openDisconnect()
+
+    confirmDisconnect(dialog)
+
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert.textContent).toContain(
+      "The server didn't confirm the disconnect. Try again.",
+    )
+    const again = within(dialog).getByRole('button', { name: 'Disconnect' })
+    await waitFor(() => expect(document.activeElement).toBe(again))
+    fireEvent.click(again)
+    await dialogClosed()
+    expect(message()?.textContent).toContain('GitHub disconnected.')
+  })
+
+  it.each([
+    [
+      'Cancel',
+      (dialog: HTMLElement) =>
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' })),
+    ],
+    [
+      'Escape',
+      (dialog: HTMLElement) => fireEvent.keyDown(dialog, { key: 'Escape' }),
+    ],
+  ])('%s changes nothing and returns focus to Disconnect', async (_, close) => {
+    const { calls } = await openIntegrations(
+      integrationsResponse(github.connected),
+    )
+    const dialog = await openDisconnect()
+
+    close(dialog)
+
+    await dialogClosed()
+    expect(calls).toHaveLength(2)
+    expect(within(card()).getByText('Connected')).toBeTruthy()
+    expect(message()).toBeNull()
+    await waitFor(() =>
+      expect(document.activeElement).toBe(button('Disconnect')),
+    )
+  })
+
+  it('opens login on a 401', async () => {
+    const { router } = await openIntegrations(
+      integrationsResponse(github.connected),
+      unauthenticatedResponse(),
+      unauthenticatedResponse(),
+      jsonResponse({ setupRequired: false }),
+      unauthenticatedResponse(),
+    )
+
+    confirmDisconnect(await openDisconnect())
+
+    await expectLoginWithWayBack(router)
   })
 })

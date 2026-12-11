@@ -194,6 +194,30 @@ describe('useIntegration', () => {
     expect(result.current.ending).toBeNull()
   })
 
+  it('keeps an ending through answers with the same status', async () => {
+    stubFetch(integrationResponse(github.connected))
+    const { result } = renderIntegration(github.waiting)
+    act(() => result.current.replace(github.connected))
+
+    await wait(IDLE_CHECK_MS)
+
+    expect(result.current.ending).toEqual({
+      kind: 'connected',
+      account: 'octocat',
+    })
+  })
+
+  it('drops an ending once the status moves on', async () => {
+    stubFetch(integrationResponse(github.needsAttention))
+    const { result } = renderIntegration(github.waiting)
+    act(() => result.current.replace(github.connected))
+
+    await wait(IDLE_CHECK_MS)
+
+    expect(result.current.integration).toEqual(github.needsAttention)
+    expect(result.current.ending).toBeNull()
+  })
+
   it('drops a check that was in flight when an action answered', async () => {
     let answer: (response: Response) => void = () => {}
     stubFetch(

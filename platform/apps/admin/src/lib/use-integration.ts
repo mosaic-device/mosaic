@@ -36,21 +36,18 @@ type State = {
 /**
  * The newest answer from the server, with how a watched wait ended: leaving
  * `waiting` for `connected`, or with a `lastAttempt`. A wait that ends with
- * neither (a cancel that won, a restart) reports nothing. Starting a new
- * wait clears the last ending.
+ * neither (a cancel that won, a restart) reports nothing. An ending lasts
+ * while the status it explains does: any later change clears it.
  */
 function advance(previous: State, next: Integration, at: number): State {
-  let ending = previous.ending
-  if (next.status === 'waiting') {
-    ending = null
-  } else if (previous.integration.status === 'waiting') {
-    if (next.status === 'connected') {
-      ending = { kind: 'connected', account: next.account?.name ?? '' }
-    } else if (next.lastAttempt !== undefined) {
-      ending = { kind: 'ended', lastAttempt: next.lastAttempt }
-    } else {
-      ending = null
-    }
+  const from = previous.integration.status
+  let ending: WaitEnding | null = null
+  if (next.status === from) {
+    ending = previous.ending
+  } else if (from === 'waiting' && next.status === 'connected') {
+    ending = { kind: 'connected', account: next.account?.name ?? '' }
+  } else if (from === 'waiting' && next.lastAttempt !== undefined) {
+    ending = { kind: 'ended', lastAttempt: next.lastAttempt }
   }
   return { integration: next, reportedAt: at, checkError: null, ending }
 }
