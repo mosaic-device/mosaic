@@ -9,6 +9,7 @@ import {
 import { getSession, getSetupStatus } from '@/api/auth'
 import { listDevices } from '@/api/devices'
 import { isUnauthenticated } from '@/api/errors'
+import { listIntegrations, type Integration } from '@/api/integrations'
 import { PageError } from '@/components/PageError'
 import { PageLoading } from '@/components/PageLoading'
 import { PublicPageLoading } from '@/components/PublicPageLoading'
@@ -23,6 +24,7 @@ import type { LoadedDevices } from '@/lib/use-device-list'
 import { returnPathFor, safeReturnPath } from '@/lib/return-path'
 import { DevicesPage } from '@/pages/DevicesPage'
 import { HomePage } from '@/pages/HomePage'
+import { IntegrationsPage } from '@/pages/IntegrationsPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { PairDevicePage } from '@/pages/PairDevicePage'
@@ -184,6 +186,43 @@ const devicesRoute = createRoute({
   gcTime: 0,
   component: DevicesPage,
 })
+export type LoadedIntegrations = {
+  integrations: Integration[]
+  loadedAt: number
+}
+
+/**
+ * Every integration, for Home and Integrations. A `401` goes to login with a
+ * way back, like the guard; any other failure shows the error page.
+ */
+async function loadIntegrations({
+  abortController,
+  context,
+  location,
+}: {
+  abortController: AbortController
+  context: RouterContext
+  location: { href: string }
+}): Promise<LoadedIntegrations> {
+  try {
+    const { integrations } = await listIntegrations(abortController.signal)
+    return { integrations, loadedAt: Date.now() }
+  } catch (error) {
+    if (isUnauthenticated(error)) {
+      throw loginRedirect(context.auth, location.href)
+    }
+    throw error
+  }
+}
+
+const integrationsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'integrations',
+  loader: loadIntegrations,
+  // Each visit loads afresh, so an old status can't flash from the cache.
+  gcTime: 0,
+  component: IntegrationsPage,
+})
 const pairDeviceRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'devices/pair',
@@ -216,6 +255,7 @@ const routeTree = rootRoute.addChildren([
     homeRoute,
     devicesRoute,
     pairDeviceRoute,
+    integrationsRoute,
     settingsRoute,
     notFoundRoute,
   ]),
