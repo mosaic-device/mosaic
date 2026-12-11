@@ -7,12 +7,15 @@ export const API_ERROR_CODES = [
   'forbidden_origin',
   'invalid_pairing_code',
   'device_not_found',
+  'integration_not_found',
   'setup_already_completed',
   'setup_required',
   'pairing_code_used',
   'pairing_code_expired',
+  'integration_connected',
   'too_many_requests',
   'internal_error',
+  'integration_unavailable',
 ] as const
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
