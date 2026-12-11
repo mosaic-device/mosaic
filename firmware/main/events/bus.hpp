@@ -16,6 +16,8 @@ enum : int32_t {
     // Data: a bool, true when the notification arrived with none showing or waiting. Posted
     // once per new notification.
     MOSAIC_EVENT_NOTIFICATION_RECEIVED,
+    // No data. A notification action the owner ran succeeded on the server.
+    MOSAIC_EVENT_ACTION_SUCCEEDED,
 };
 
 namespace mosaic::events {
@@ -30,6 +32,7 @@ esp_err_t subscribe(int32_t id, esp_event_handler_t handler, void* arg, esp_even
 // for 100 ms, they log and return ESP_ERR_TIMEOUT and the status is unchanged.
 esp_err_t set_status(Status status);
 esp_err_t post_notification(bool first);
+esp_err_t post_action_succeeded();
 // The last status that was successfully posted. Initially disconnected.
 Status status();
 // Whether the statuses posted so far leave the device paired; see paired_after(). Starts from

@@ -14,6 +14,7 @@ struct Recorder {
     std::vector<Status> statuses;
     int notifications = 0;
     int first = 0;
+    int actions = 0;
     bool status_matched_data = true;
 };
 
@@ -24,6 +25,8 @@ void on_event(void* arg, esp_event_base_t base, int32_t id, void* data) {
         const Status posted = *static_cast<Status*>(data);
         recorder->statuses.push_back(posted);
         recorder->status_matched_data &= status() == posted;
+    } else if (id == MOSAIC_EVENT_ACTION_SUCCEEDED) {
+        ++recorder->actions;
     } else {
         assert(id == MOSAIC_EVENT_NOTIFICATION_RECEIVED && data != nullptr);
         ++recorder->notifications;
@@ -38,6 +41,7 @@ int main() {
     // Nothing works before the loop exists.
     assert(subscribe(ESP_EVENT_ANY_ID, on_event, &all, nullptr) == ESP_ERR_INVALID_STATE);
     assert(set_status(Status::connected) == ESP_ERR_INVALID_STATE);
+    assert(post_action_succeeded() == ESP_ERR_INVALID_STATE);
     assert(post_notification(true) == ESP_ERR_INVALID_STATE);
     assert(status() == Status::disconnected && fake_posts == 0);
 
@@ -104,4 +108,8 @@ int main() {
         assert(post_notification(i == 0) == ESP_OK);
     assert(all.notifications == 3 && notifications.notifications == 3);
     assert(all.first == 1 && notifications.first == 1);
+
+    // An action's success reaches those listening for everything, not only notifications.
+    assert(post_action_succeeded() == ESP_OK);
+    assert(all.actions == 1 && notifications.actions == 0);
 }
