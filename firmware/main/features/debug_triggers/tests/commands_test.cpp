@@ -100,6 +100,40 @@ int main() {
             assert(run(bad) == 1);
         assert(notifications == 0 && stored::store::waiting() == 0);
     }
+    // A sample with an action, answered as the server would.
+    reset();
+    {
+        stored::Notification shown;
+        assert(run("trigger result succeeded") == 1);
+        assert(run("trigger action") == 0 && notifications == 1);
+        assert(stored::store::take(shown) && shown.action_count == 1);
+        assert(shown.id_view().starts_with(mosaic::features::debug_triggers::kSamplePrefix));
+        assert(std::string(shown.actions[0].label.data()) == "Approve" && shown.actions[0].requires_confirmation);
+        stored::ActionRequest sent;
+        sent.notification_id = shown.id;
+        sent.action_id = shown.actions[0].id;
+        stored::copy_text(sent.request_id, "0123456789abcdef0123456789abcdef");
+        stored::store::note_sent(sent);
+        const std::pair<const char*, stored::Outcome> outcomes[] = {
+            { "succeeded", stored::Outcome::succeeded },
+            { "retryable", stored::Outcome::failed_retryable },
+            { "final", stored::Outcome::failed_final },
+            { "unknown", stored::Outcome::unknown },
+        };
+        for (const auto& [word, outcome] : outcomes) {
+            assert(run((std::string("trigger result ") + word).c_str()) == 0);
+            stored::ActionResult result;
+            assert(stored::store::take_result(result) && result.outcome == outcome);
+            assert(result.request_id == sent.request_id && result.notification_id == sent.notification_id);
+            // Failures carry a reason, as the server's do.
+            assert((result.reason[0] != '\0')
+                == (outcome == stored::Outcome::failed_retryable || outcome == stored::Outcome::failed_final));
+        }
+        assert(run("trigger result maybe") == 1);
+        stored::ActionResult none;
+        assert(!stored::store::take_result(none));
+        stored::store::take(shown);
+    }
     assert(run("  trigger\tconnected\r\n") == 0 && posted_status == events::Status::connected);
     assert(run("trigger error") == 0 && posted_status == events::Status::error);
     reset();

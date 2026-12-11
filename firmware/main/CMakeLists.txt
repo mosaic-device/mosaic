@@ -51,6 +51,7 @@ idf_component_register(
          "features/connection/adapters/websocket.cpp"
          "features/connection/adapters/service.cpp"
          "features/home/screen.cpp"
+         "features/notifications/actions.cpp"
          "features/notifications/inbox.cpp"
          "features/notifications/notification.cpp"
          "features/notifications/store.cpp"

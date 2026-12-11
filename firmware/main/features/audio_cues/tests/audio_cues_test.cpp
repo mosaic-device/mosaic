@@ -163,6 +163,8 @@ void status_cues() {
     // A burst of notifications chimes once, for the first.
     assert(notification_cue(true) == Cue::notification);
     assert(!notification_cue(false));
+    // A notification action's success sounds like pairing.
+    static_assert(kActionSucceededCue == Cue::connected);
 }
 
 void volume_and_mute() {

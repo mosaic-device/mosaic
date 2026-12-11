@@ -1,5 +1,6 @@
 #include "esp_err.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "mosaic_platform.hpp"
@@ -9,6 +10,7 @@
 #include <cstdlib>
 #include <map>
 #include <mutex>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -130,4 +132,19 @@ namespace mosaic::preview::platform {
 void set_restart(void (*restart)()) {
     g_restart = restart;
 }
+}
+
+void esp_fill_random(void* buffer, size_t length) {
+    static std::mutex lock;
+    static std::random_device device;
+    const std::lock_guard guard(lock);
+    auto* bytes = static_cast<uint8_t*>(buffer);
+    for (size_t i = 0; i < length; ++i)
+        bytes[i] = static_cast<uint8_t>(device());
+}
+
+uint32_t esp_random() {
+    uint32_t value = 0;
+    esp_fill_random(&value, sizeof(value));
+    return value;
 }
