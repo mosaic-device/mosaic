@@ -10,6 +10,7 @@
 #include "ui/navigation/host.hpp"
 
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -130,6 +131,37 @@ namespace {
         return done ? 0 : 1;
     }
 
+    // The knob, like the hardware panel: a short press, or whole detents either way.
+    int knob(int argc, char** argv) {
+        if (argc == 2 && std::strcmp(argv[1], "press") == 0) {
+            // Held about as long as a finger would, so it isn't mistaken for a bounce.
+            device::button(true);
+            std::this_thread::sleep_for(std::chrono::milliseconds(120));
+            device::button(false);
+            return 0;
+        }
+        char* end = nullptr;
+        const long detents = argc == 3 ? std::strtol(argv[2], &end, 10) : 0;
+        if (argc == 3 && std::strcmp(argv[1], "turn") == 0 && *argv[2] != '\0' && *end == '\0' && detents != 0) {
+            device::turn(static_cast<int>(detents));
+            return 0;
+        }
+        std::puts("usage: knob press|turn <detents>");
+        return 1;
+    }
+
+    // Pauses before the next --command, so the device can get there first.
+    int wait(int argc, char** argv) {
+        char* end = nullptr;
+        const long ms = argc == 2 ? std::strtol(argv[1], &end, 10) : -1;
+        if (argc != 2 || *argv[1] == '\0' || *end != '\0' || ms < 0 || ms > 60'000) {
+            std::puts("usage: wait <0-60000 ms>");
+            return 1;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+        return 0;
+    }
+
     int restart(int argc, char**) {
         if (argc != 1)
             return 1;
@@ -157,6 +189,8 @@ namespace {
         { "setup", "Show the setup page status, or submit it like a phone", "[<ssid> <password|-> <wss-url>]", setup },
         { "storage", "Show or set whether NVS writes fail", "[ok|full]", storage },
         { "screen", "Open Settings or go back, like the controls would", "settings|back", screen },
+        { "knob", "Press the knob or turn it some detents, like the hardware panel", "press|turn <detents>", knob },
+        { "wait", "Pause before the next command", "<ms>", wait },
         { "restart", "Restart the device, keeping NVS", "", restart },
         { "erase", "Erase NVS and restart, like a factory reset", "", erase },
         { "quit", "Close the preview", "", quit },
