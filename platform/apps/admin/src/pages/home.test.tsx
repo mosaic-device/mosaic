@@ -3,10 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { REFRESH_MS } from '@/lib/use-device-list'
 import {
   jsonResponse,
+  problemResponse,
   sessionResponse,
   stubFetch,
   unauthenticatedResponse,
 } from '@/test/fetch-stub'
+import { github, integrationsResponse } from '@/test/integrations'
 import { renderAppAt } from '@/test/render-app'
 
 // Examples from the Admin API Contract, section 5.
@@ -22,11 +24,16 @@ async function openHome(...answers: Parameters<typeof stubFetch>) {
   return { ...stub, router }
 }
 
+/** Home's card whose heading is `name`. */
+function homeCard(name: string): HTMLElement {
+  return screen
+    .getByRole('heading', { level: 2, name })
+    .closest('[data-slot="card"]') as HTMLElement
+}
+
 /** Home's Device card. */
 function deviceCard(): HTMLElement {
-  return screen
-    .getByRole('heading', { level: 2, name: 'Device' })
-    .closest('[data-slot="card"]') as HTMLElement
+  return homeCard('Device')
 }
 
 describe("Home's Device card", () => {
@@ -35,7 +42,7 @@ describe("Home's Device card", () => {
   })
 
   it('says nothing is paired yet, with a way to pair', async () => {
-    const { calls } = await openHome(list())
+    const { calls } = await openHome(list(), integrationsResponse())
 
     expect(calls[1]?.url).toBe('/api/devices')
     const card = within(deviceCard())
@@ -47,7 +54,7 @@ describe("Home's Device card", () => {
   })
 
   it('shows one paired device as online, with a way to the list', async () => {
-    await openHome(list(online))
+    await openHome(list(online), integrationsResponse())
 
     const card = within(deviceCard())
     expect(card.getByText('Online')).toBeTruthy()
@@ -61,14 +68,14 @@ describe("Home's Device card", () => {
   })
 
   it('shows one paired device as offline', async () => {
-    await openHome(list(offline))
+    await openHome(list(offline), integrationsResponse())
 
     expect(within(deviceCard()).getByText('Offline')).toBeTruthy()
     expect(deviceCard().textContent).toContain('Mosaic 5, paired')
   })
 
   it('counts several devices and how many are online', async () => {
-    await openHome(list(online, offline))
+    await openHome(list(online, offline), integrationsResponse())
 
     const card = within(deviceCard())
     expect(card.getByText('1 of 2 online')).toBeTruthy()
@@ -80,7 +87,11 @@ describe("Home's Device card", () => {
 
   it('keeps Online and Offline current', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    await openHome(list(offline), list({ ...offline, connected: true }))
+    await openHome(
+      list(offline),
+      integrationsResponse(),
+      list({ ...offline, connected: true }),
+    )
 
     expect(within(deviceCard()).getByText('Offline')).toBeTruthy()
 
@@ -95,6 +106,7 @@ describe("Home's Device card", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     await openHome(
       list(online),
+      integrationsResponse(),
       new TypeError('Failed to fetch'),
       list({ ...online, connected: false }),
     )
@@ -121,6 +133,139 @@ describe("Home's Device card", () => {
   it('sends an ended session to login, which returns to Home', async () => {
     stubFetch(
       sessionResponse(),
+      unauthenticatedResponse(),
+      jsonResponse({ setupRequired: false }),
+      unauthenticatedResponse(),
+    )
+    const router = await renderAppAt('/')
+
+    await screen.findByRole('heading', { level: 1, name: 'Log in' })
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ session: 'ended' }),
+    )
+  })
+})
+
+describe("Home's GitHub card", () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it.each([
+    [
+      github.notConnected,
+      'Not connected',
+      "GitHub isn't connected to this server.",
+      'Connect GitHub',
+    ],
+    [
+      github.waiting,
+      'Waiting for you',
+      'Waiting for the code to be entered on GitHub.',
+      'Finish connecting',
+    ],
+    [
+      {
+        ...github.waiting,
+        waiting: { type: 'link', expiresAt: '2026-12-11T18:15:00Z' },
+      },
+      'Waiting for you',
+      'Waiting for you to finish on GitHub.',
+      'Finish connecting',
+    ],
+    [
+      github.connected,
+      'Connected',
+      'Connected as octocat.',
+      'View integrations',
+    ],
+    [
+      github.needsAttention,
+      'Needs attention',
+      "GitHub stopped accepting Mosaic's access.",
+      'Reconnect',
+    ],
+  ])("shows GitHub's status %#", async (integration, status, detail, link) => {
+    const { calls } = await openHome(list(), integrationsResponse(integration))
+
+    expect(calls[2]?.url).toBe('/api/integrations')
+    const card = within(homeCard('GitHub'))
+    expect(card.getByText(status)).toBeTruthy()
+    expect(card.getByText(detail)).toBeTruthy()
+    expect(card.getByRole('link', { name: link }).getAttribute('href')).toBe(
+      '/integrations',
+    )
+    expect(homeCard('GitHub').querySelector('.bg-success') !== null).toBe(
+      integration.status === 'connected',
+    )
+  })
+
+  it('keeps the second integration as a placeholder', async () => {
+    await openHome(list(), integrationsResponse(github.connected))
+
+    const headings = within(screen.getByRole('main'))
+      .getAllByRole('heading', { level: 2 })
+      .map((heading) => heading.textContent)
+    expect(headings.slice(0, 3)).toEqual([
+      'Device',
+      'GitHub',
+      'Second integration',
+    ])
+  })
+
+  it('stops looking connected when a check fails', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    // Device checks keep working; only GitHub's fails.
+    const answer = (call: { url: string }) => {
+      if (call.url === '/api/devices') return list()
+      throw new TypeError('Failed to fetch')
+    }
+    await openHome(
+      list(),
+      integrationsResponse(github.connected),
+      answer,
+      answer,
+      answer,
+      answer,
+      answer,
+    )
+
+    await act(() => vi.advanceTimersByTimeAsync(30_000))
+
+    await waitFor(() =>
+      expect(homeCard('GitHub').textContent).toMatch(
+        /Can't reach the server\. This is what it last reported, at \S/,
+      ),
+    )
+    expect(within(homeCard('GitHub')).getByText('Connected')).toBeTruthy()
+    expect(homeCard('GitHub').querySelector('.bg-success')).toBeNull()
+    expect(deviceCard().textContent).not.toContain("Can't reach the server")
+  })
+
+  it('shows the error page when integrations do not load', async () => {
+    stubFetch(
+      sessionResponse(),
+      list(),
+      problemResponse({
+        status: 500,
+        code: 'internal_error',
+        title: 'Something went wrong.',
+      }),
+    )
+    await renderAppAt('/')
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: "This page didn't load",
+      }),
+    ).toBeTruthy()
+  })
+
+  it('sends a 401 from the integrations list to login', async () => {
+    stubFetch(
+      sessionResponse(),
+      list(),
       unauthenticatedResponse(),
       jsonResponse({ setupRequired: false }),
       unauthenticatedResponse(),

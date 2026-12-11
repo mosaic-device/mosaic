@@ -8,6 +8,7 @@ import {
   stubFetch,
   unauthenticatedResponse,
 } from '@/test/fetch-stub'
+import { integrationsResponse } from '@/test/integrations'
 import { renderAppAt } from '@/test/render-app'
 
 const noAdmin = () => jsonResponse({ setupRequired: true })
@@ -80,6 +81,7 @@ describe('login page', () => {
       loginOk(),
       sessionResponse(),
       noDevicesResponse(),
+      integrationsResponse(),
     )
     expect(router.state.matches.at(-1)?.search).toEqual({})
 
@@ -105,6 +107,7 @@ describe('login page', () => {
       sessionResponse(),
       sessionResponse(),
       noDevicesResponse(),
+      integrationsResponse(),
     )
     const router = await renderAppAt('/login')
 
@@ -135,6 +138,7 @@ describe('login page', () => {
       jsonResponse({ admin: { username: 'bridger' } }),
       sessionResponse(),
       noDevicesResponse(),
+      integrationsResponse(),
     )
 
     fill('Username', 'Bridger ')
@@ -155,6 +159,7 @@ describe('login page', () => {
       jsonResponse({ admin: { username: 'bridger' } }),
       sessionResponse(),
       noDevicesResponse(),
+      integrationsResponse(),
     )
 
     screen.getByLabelText<HTMLInputElement>('Username').value = 'bridger'

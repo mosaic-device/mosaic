@@ -8,6 +8,7 @@ import {
   stubFetch,
   unauthenticatedResponse,
 } from '@/test/fetch-stub'
+import { integrationsResponse } from '@/test/integrations'
 import { renderAppAt, renderSignedInAt } from '@/test/render-app'
 
 const adminExists = () => jsonResponse({ setupRequired: false })
@@ -54,6 +55,7 @@ describe('session check', () => {
     const { calls } = stubFetch(
       sessionResponse(),
       noDevicesResponse(),
+      integrationsResponse(),
       sessionResponse(),
     )
     const router = await renderAppAt('/')
@@ -66,12 +68,18 @@ describe('session check', () => {
     expect(calls.map((call) => call.url)).toEqual([
       '/api/auth/session',
       '/api/devices',
+      '/api/integrations',
       '/api/auth/session',
     ])
   })
 
   it('marks a session that ended while signed in', async () => {
-    stubFetch(sessionResponse(), noDevicesResponse(), ...loggedOut())
+    stubFetch(
+      sessionResponse(),
+      noDevicesResponse(),
+      integrationsResponse(),
+      ...loggedOut(),
+    )
     const router = await renderAppAt('/')
 
     await act(() => router.navigate({ to: '/settings' }))
@@ -122,7 +130,11 @@ function logOut() {
 
 describe('account and logout', () => {
   it('shows who is signed in', async () => {
-    stubFetch(sessionResponse('bridger'), noDevicesResponse())
+    stubFetch(
+      sessionResponse('bridger'),
+      noDevicesResponse(),
+      integrationsResponse(),
+    )
     await renderAppAt('/')
 
     expect(screen.getByText('Signed in as bridger')).toBeTruthy()
@@ -186,6 +198,7 @@ describe('account and logout', () => {
     stubFetch(
       sessionResponse(),
       noDevicesResponse(),
+      integrationsResponse(),
       logoutAnswer.answer,
       ...loggedOut(),
       adminExists(),
@@ -207,6 +220,7 @@ describe('account and logout', () => {
     stubFetch(
       sessionResponse(),
       noDevicesResponse(),
+      integrationsResponse(),
       logoutAnswer.answer,
       adminExists(),
       unauthenticatedResponse(),
@@ -226,7 +240,12 @@ describe('account and logout', () => {
   })
 
   it('stays signed in when logout fails', async () => {
-    stubFetch(sessionResponse(), noDevicesResponse(), emptyResponse(502))
+    stubFetch(
+      sessionResponse(),
+      noDevicesResponse(),
+      integrationsResponse(),
+      emptyResponse(502),
+    )
     const router = await renderAppAt('/')
 
     logOut()

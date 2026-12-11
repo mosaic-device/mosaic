@@ -170,10 +170,24 @@ async function loadDevices({
   }
 }
 
+export type LoadedHome = LoadedDevices & { integrations: Integration[] }
+
+/**
+ * Home's devices, then its integrations, one after the other so each card
+ * starts from a fresh answer. Either failing fails the page, as on Devices.
+ */
+async function loadHome(
+  args: Parameters<typeof loadDevices>[0],
+): Promise<LoadedHome> {
+  const devices = await loadDevices(args)
+  const { integrations } = await loadIntegrations(args)
+  return { ...devices, integrations }
+}
+
 const homeRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/',
-  loader: loadDevices,
+  loader: loadHome,
   gcTime: 0,
   component: HomePage,
 })
