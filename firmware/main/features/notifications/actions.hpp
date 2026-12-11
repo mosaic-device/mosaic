@@ -74,9 +74,9 @@ public:
     // What one action's button shows.
     struct View {
         // The button's text: the label, "Press again to confirm", or the running or success text.
-        std::string_view text;
+        std::string_view text { };
         // Under the button, or empty: why it failed or can't be pressed.
-        std::string_view reason;
+        std::string_view reason { };
         // Can be pressed. Turning skips it otherwise.
         bool available = false;
         // Running: shown busy, and can't be pressed.
@@ -97,8 +97,9 @@ public:
     std::optional<size_t> first_available() const;
 
     // Whether the device is paired and connected to the server. Going offline drops a first
-    // press, and an action still running can no longer have its result confirmed.
-    void set_online(bool online);
+    // press, and an action still running can no longer have its result confirmed. True when
+    // it changed.
+    bool set_online(bool online);
 
     // A press on an action. Returns what to send when it runs: a new attempt with `fresh`
     // as its ID, or the same attempt again after an unconfirmed one. Nothing when it only
@@ -106,8 +107,9 @@ public:
     std::optional<ActionRequest> press(size_t index, uint32_t now_ms, const RequestId& fresh);
     // Sending the request from press() failed; it counts as unconfirmed.
     void send_failed();
-    // A result from the server. True when it belongs to the running attempt, which it ends.
-    bool receive(const ActionResult& result);
+    // A result from the server. When it belongs to the running attempt, ends it and returns
+    // the phase it ended in: succeeded, failed or unconfirmed. Nothing for any other.
+    std::optional<Phase> receive(const ActionResult& result);
     // Call every tick. True when something changed: a first press expired, or a result
     // waited too long.
     bool tick(uint32_t now_ms);

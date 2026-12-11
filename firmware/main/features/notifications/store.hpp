@@ -31,5 +31,8 @@ void clear_waiting();
 void post_result(const ActionResult& result);
 // The oldest unread result, if any.
 bool take_result(ActionResult& out);
+// The last action request the screen sent, so the debug console can answer it.
+void note_sent(const ActionRequest& request);
+bool last_sent(ActionRequest& out);
 
 } // namespace mosaic::features::notifications::store

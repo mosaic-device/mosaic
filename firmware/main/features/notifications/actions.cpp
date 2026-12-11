@@ -79,12 +79,12 @@ std::optional<size_t> Actions::first_available() const {
     return std::nullopt;
 }
 
-void Actions::set_online(bool online) {
+bool Actions::set_online(bool online) {
     if (online == online_)
-        return;
+        return false;
     online_ = online;
     if (online)
-        return;
+        return true;
     for (size_t i = 0; i < count_; ++i) {
         Slot& slot = slots_[i];
         if (slot.phase == Phase::confirming)
@@ -92,6 +92,7 @@ void Actions::set_online(bool online) {
         else if (slot.phase == Phase::running)
             slot.phase = Phase::unconfirmed;
     }
+    return true;
 }
 
 std::optional<ActionRequest> Actions::press(size_t index, uint32_t now_ms, const RequestId& fresh) {
@@ -132,9 +133,9 @@ void Actions::send_failed() {
             slots_[i].phase = Phase::unconfirmed;
 }
 
-bool Actions::receive(const ActionResult& result) {
+std::optional<Actions::Phase> Actions::receive(const ActionResult& result) {
     if (text_of(result.notification_id) != text_of(notification_id_))
-        return false;
+        return std::nullopt;
     for (size_t i = 0; i < count_; ++i) {
         Slot& slot = slots_[i];
         if (slot.phase != Phase::running || text_of(result.action_id) != text_of(actions_[i].id)
@@ -157,9 +158,9 @@ bool Actions::receive(const ActionResult& result) {
             slot.phase = Phase::unconfirmed;
             break;
         }
-        return true;
+        return slot.phase;
     }
-    return false;
+    return std::nullopt;
 }
 
 bool Actions::tick(uint32_t now_ms) {

@@ -267,6 +267,17 @@ void results_wait_for_the_screen_oldest_first() {
     }
     assert(!store::take_result(out));
 }
+
+void the_last_request_sent_is_kept() {
+    ActionRequest out;
+    assert(!store::last_sent(out));
+    for (const char* id : { "first", "second" }) {
+        ActionRequest request;
+        copy_text(request.request_id, id);
+        store::note_sent(request);
+    }
+    assert(store::last_sent(out) && std::string(out.request_id.data()) == "second");
+}
 } // namespace
 
 int main() {
@@ -285,5 +296,6 @@ int main() {
     an_untouched_notification_times_out();
     new_ones_wait_until_the_open_one_is_done();
     results_wait_for_the_screen_oldest_first();
+    the_last_request_sent_is_kept();
     std::puts("Notification tests passed");
 }

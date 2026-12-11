@@ -13,6 +13,8 @@ namespace {
     std::array<ActionResult, kResults> s_results;
     size_t s_result_count = 0;
     size_t s_result_next = 0;
+    ActionRequest s_last_sent;
+    bool s_sent = false;
 } // namespace
 
 Receipt accept(const Notification& notification, bool& first) {
@@ -62,6 +64,18 @@ bool take_result(ActionResult& out) {
     out = s_results[(s_result_next + kResults - s_result_count) % kResults];
     --s_result_count;
     return true;
+}
+
+void note_sent(const ActionRequest& request) {
+    const std::lock_guard lock(s_lock);
+    s_last_sent = request;
+    s_sent = true;
+}
+
+bool last_sent(ActionRequest& out) {
+    const std::lock_guard lock(s_lock);
+    out = s_last_sent;
+    return s_sent;
 }
 
 } // namespace mosaic::features::notifications::store

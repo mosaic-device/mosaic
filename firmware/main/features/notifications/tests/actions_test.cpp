@@ -128,7 +128,7 @@ void a_first_press_lapses_when_another_runs() {
 void success_shows_its_text_and_stays_disabled() {
     Actions actions = online();
     const auto request = approve(actions, 0, 1);
-    assert(actions.receive(answer(request, Outcome::succeeded)));
+    assert(actions.receive(answer(request, Outcome::succeeded)) == Phase::succeeded);
     const auto done = actions.view(0);
     assert(actions.phase(0) == Phase::succeeded && done.text == "Approved" && !done.available && done.reason.empty());
     // The other action is free again.
@@ -185,7 +185,7 @@ void unknown_or_malformed_results_are_unconfirmed() {
              std::pair { Outcome::failed_retryable, "tab\there" } }) {
         Actions actions = online();
         const auto request = approve(actions, 0, 1);
-        assert(actions.receive(answer(request, outcome, reason)));
+        assert(actions.receive(answer(request, outcome, reason)) == Phase::unconfirmed);
         assert(actions.phase(0) == Phase::unconfirmed);
         // Not leave for a new attempt: the next one replays.
         assert(approve(actions, 100, 2).request_id == request.request_id);
@@ -213,7 +213,7 @@ void offline_dims_actions_and_unconfirms_a_running_one() {
     // Starts offline until told otherwise.
     assert(actions.view(0).reason == Actions::kOffline && !actions.view(0).available);
     assert(!actions.press(0, 0, id(1)) && actions.phase(0) == Phase::ready);
-    actions.set_online(true);
+    assert(actions.set_online(true) && !actions.set_online(true));
     // A first press is dropped by going offline.
     assert(!actions.press(0, 0, id(1)));
     actions.set_online(false);
