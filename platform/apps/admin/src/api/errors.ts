@@ -7,12 +7,15 @@ export const API_ERROR_CODES = [
   'forbidden_origin',
   'invalid_pairing_code',
   'device_not_found',
+  'integration_not_found',
   'setup_already_completed',
   'setup_required',
   'pairing_code_used',
   'pairing_code_expired',
+  'integration_connected',
   'too_many_requests',
   'internal_error',
+  'integration_unavailable',
 ] as const
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
@@ -93,4 +96,13 @@ export function isAbortError(error: unknown): boolean {
 /** True when the server says there is no signed-in session. */
 export function isUnauthenticated(error: unknown): boolean {
   return isApiError(error) && error.code === 'unauthenticated'
+}
+
+/**
+ * True when a request may have gone through without the app hearing back:
+ * no answer, one the app couldn't read, or a server error partway through.
+ * Pages say so, since the change may already have happened.
+ */
+export function mayHaveGoneThrough(error: ApiError): boolean {
+  return error.kind !== 'problem' || error.code === 'internal_error'
 }

@@ -28,9 +28,10 @@ forced colors, and reduced motion at `/dev/components`.
 ## Calling the API
 
 Screens call the functions in `src/api/auth.ts` (`getSetupStatus`, `completeSetup`,
-`login`, `logout`, `getSession`) and `src/api/devices.ts` (`claimDevice`,
-`listDevices`, `removeDevice`, `sendTestNotification`), never
-`fetch` directly. URLs are relative
+`login`, `logout`, `getSession`), `src/api/devices.ts` (`claimDevice`,
+`listDevices`, `removeDevice`, `sendTestNotification`) and `src/api/integrations.ts`
+(`listIntegrations`, `getIntegration`, `connectIntegration`, `cancelIntegration`,
+`disconnectIntegration`), never `fetch` directly. URLs are relative
 (`/api/...`): in development the Vite proxy forwards them to the server, and in
 production the server serves the app itself, so it is always same-origin. The
 contract is the wiki's "Admin API Contract".
@@ -133,6 +134,46 @@ Offline and paired date, or "1 of 2 online" for several, with a link to Devices.
 When a check fails, the card keeps the last report, drops the green dot and says
 when the server last answered. If the first load fails, Home shows the error page
 with "Try again", as Devices does.
+
+## Integrations
+
+`/integrations` shows one card per integration from `GET /api/integrations`, in the
+server's order (GitHub first), with the calls in `src/api/integrations.ts`. Each
+card's status and buttons follow the contract's four statuses:
+
+- **Not connected**: what the owner gets and what access connecting gives, and
+  "Connect GitHub".
+- **Waiting for you**: where to go, the code with a Copy button, and the time left
+  on the browser's clock. The server's status decides when the wait ends, so the
+  code stays until it says so. Cancel ends it.
+- **Connected**: who it's connected as, and Disconnect.
+- **Needs attention**: GitHub stopped accepting Mosaic's access. Reconnect starts
+  a new wait; Disconnect forgets the account.
+
+A link to the wiki's "GitHub Integration" steps shows on every status. The server
+never pushes changes, so `useIntegration` asks `GET /api/integrations/{id}` every 5
+seconds while waiting and every 30 seconds otherwise, while the tab is visible and
+when the owner comes back to it, never twice within 5 seconds. Connect and Cancel can
+race the owner on GitHub, so the card shows whatever the server answers. When a wait
+it watched ends, the card says how ("Connected as octocat.", the code expired, the
+owner declined, or GitHub ended it) and that message takes focus. A later visit shows
+no message, only the status. A failed check keeps the code while waiting and says
+when the server last answered; otherwise the status drops its color and reads
+"Connected as of 3:42 PM". Connect errors show GitHub's message (`502
+integration_unavailable`), or say that connecting again is safe when the server may
+not have answered. A `409 integration_connected` checks again to show who is
+connected.
+
+Disconnect opens a dialog that stays open until `POST
+/api/integrations/{id}/disconnect` answers. From connected it warns that GitHub will
+email the owner; from needs attention there's nothing to revoke. `revoked: false`
+asks the owner to remove Mosaic in their GitHub settings, with a link.
+
+Home's GitHub card loads the same list after the device list and stays current the
+same way, with a link to Integrations for every action. Connecting only works when
+the server has `Integrations__CredentialKey` (see the server README's
+[Connect GitHub](../server/README.md#connect-github)); without it Connect shows
+"Couldn't reach GitHub; try again in a moment."
 
 ## UI constraints
 

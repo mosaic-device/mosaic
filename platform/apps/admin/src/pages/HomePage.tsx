@@ -1,7 +1,8 @@
 import { getRouteApi, Link, useRouter } from '@tanstack/react-router'
-import { Bell, GitPullRequest, Monitor, Plug } from 'lucide-react'
+import { Bell, Monitor, Plug } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Device } from '@/api/devices'
+import { isCodeWaiting, type Integration } from '@/api/integrations'
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
 import { StatusIndicator, type StatusTone } from '@/components/StatusIndicator'
@@ -12,6 +13,8 @@ import {
   CardHeader,
 } from '@/components/ui/card'
 import { useDeviceList } from '@/lib/use-device-list'
+import { copyFor, STATUS_DISPLAY } from '@/lib/integration-copy'
+import { useIntegration, type LoadedIntegration } from '@/lib/use-integration'
 
 const route = getRouteApi('/app/')
 
@@ -20,38 +23,28 @@ const reportedAtFormat = new Intl.DateTimeFormat(undefined, {
   timeStyle: 'short',
 })
 
-// Placeholder states until integrations (M4, M5) report real ones.
-const connections = [
-  {
-    label: 'GitHub',
-    icon: GitPullRequest,
-    status: 'Not connected',
-    detail: "GitHub isn't connected to this server.",
-  },
-  {
-    label: 'Second integration',
-    icon: Plug,
-    status: 'Not connected',
-    detail: 'No second service is connected.',
-  },
-] as const
-
 function HomePage() {
+  const { integrations, loadedAt } = route.useLoaderData()
+
   return (
     <>
       <PageHeader title="Welcome" documentTitle="Home" />
       <div className="flex flex-wrap gap-4">
         <DeviceCard />
-        {connections.map(({ label, icon, status, detail }) => (
-          <ConnectionCard
-            key={label}
-            label={label}
-            icon={icon}
-            tone="neutral"
-            status={status}
-            detail={detail}
+        {integrations.map((integration) => (
+          <IntegrationSummary
+            key={integration.id}
+            loaded={{ integration, loadedAt }}
           />
         ))}
+        {/* A placeholder until the second integration (M5) exists. */}
+        <ConnectionCard
+          label="Second integration"
+          icon={Plug}
+          tone="neutral"
+          status="Not connected"
+          detail="No second service is connected."
+        />
       </div>
       <Card>
         <CardHeader>
@@ -87,12 +80,7 @@ function DeviceCard() {
   )
   const online = devices.filter((device) => device.connected).length
   const stale = refreshError !== null && refreshError !== undefined
-  const staleNote = stale && (
-    <p className="text-warning text-sm">
-      Can't reach the server. This is what it last reported, at{' '}
-      {reportedAtFormat.format(reportedAt)}.
-    </p>
-  )
+  const staleNote = stale && <StaleNote reportedAt={reportedAt} />
 
   if (devices.length === 0) {
     return (
@@ -130,6 +118,78 @@ function DeviceCard() {
       note={staleNote}
       link={<CardLink to="/devices">View devices</CardLink>}
     />
+  )
+}
+
+/**
+ * One integration at a glance, kept current like its card on Integrations:
+ * every 5 seconds while waiting, every 30 otherwise. Everything it offers
+ * happens on the Integrations page, so it only links there. While checks
+ * fail it keeps the last report but stops showing it as live.
+ */
+function IntegrationSummary({ loaded }: { loaded: LoadedIntegration }) {
+  const router = useRouter()
+  const { integration, reportedAt, checkError } = useIntegration(
+    loaded,
+    // The route guard asks again and opens login with a way back here.
+    () => void router.invalidate(),
+  )
+  const display = STATUS_DISPLAY[integration.status]
+  const stale = checkError !== null && checkError !== undefined
+  const { detail, link } = summarize(integration)
+
+  return (
+    <ConnectionCard
+      label={integration.name}
+      icon={copyFor(integration).icon}
+      tone={stale ? 'neutral' : display.tone}
+      status={display.label}
+      detail={detail}
+      note={stale && <StaleNote reportedAt={reportedAt} />}
+      link={<CardLink to="/integrations">{link}</CardLink>}
+    />
+  )
+}
+
+function summarize(integration: Integration): {
+  detail: string
+  link: string
+} {
+  const { name } = integration
+  switch (integration.status) {
+    case 'not_connected':
+      return {
+        detail: `${name} isn't connected to this server.`,
+        link: `Connect ${name}`,
+      }
+    case 'waiting':
+      return {
+        detail:
+          integration.waiting && isCodeWaiting(integration.waiting)
+            ? `Waiting for the code to be entered on ${name}.`
+            : `Waiting for you to finish on ${name}.`,
+        link: 'Finish connecting',
+      }
+    case 'connected':
+      return {
+        detail: `Connected as ${integration.account?.name ?? ''}.`,
+        link: 'View integrations',
+      }
+    case 'needs_attention':
+      return {
+        detail: `${name} stopped accepting Mosaic's access.`,
+        link: 'Reconnect',
+      }
+  }
+}
+
+/** A card's report while checks fail: kept, but no longer live. */
+function StaleNote({ reportedAt }: { reportedAt: number }) {
+  return (
+    <p className="text-warning text-sm">
+      Can't reach the server. This is what it last reported, at{' '}
+      {reportedAtFormat.format(reportedAt)}.
+    </p>
   )
 }
 
@@ -183,7 +243,7 @@ function CardLink({
   to,
   children,
 }: {
-  to: '/devices' | '/devices/pair'
+  to: '/devices' | '/devices/pair' | '/integrations'
   children: ReactNode
 }) {
   return (
