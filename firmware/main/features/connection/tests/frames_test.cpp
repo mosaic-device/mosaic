@@ -136,6 +136,45 @@ void receipts_match_the_golden_frames(const std::map<std::string, Golden>& golde
     assert(encode_receipt(std::string(64, 'I'), notifications::Receipt::stored, out) == 0);
 }
 
+// The golden frames' action requests and results all use these IDs.
+constexpr std::string_view kRequestId = "0123456789abcdef0123456789abcdef";
+
+notifications::ActionRequest test_request(std::string_view notification, std::string_view action) {
+    notifications::ActionRequest request;
+    notifications::copy_text(request.notification_id, notification);
+    notifications::copy_text(request.action_id, action);
+    notifications::copy_text(request.request_id, kRequestId);
+    return request;
+}
+
+void action_requests_match_the_golden_frames(const std::map<std::string, Golden>& golden) {
+    const std::pair<const char*, notifications::ActionRequest> requests[] = {
+        { "d2s action_request", test_request("n-0001", "approve") },
+        { "d2s action_request_full", test_request(std::string(63, 'N'), std::string(31, 'A')) },
+    };
+    for (const auto& [name, request] : requests) {
+        std::array<uint8_t, kSendLimit> out { };
+        const size_t length = encode_action_request(request, out);
+        assert(std::vector<uint8_t>(out.begin(), out.begin() + length) == golden.at(name).bytes);
+    }
+    // An ID that doesn't end within its array isn't sent.
+    auto unterminated = test_request("n-0001", "approve");
+    unterminated.request_id.fill('a');
+    std::array<uint8_t, kSendLimit> out { };
+    assert(encode_action_request(unterminated, out) == 0);
+}
+
+Reply action_result(notifications::Outcome outcome, std::string_view reason = "") {
+    Reply reply { .frame = Frame::action_result };
+    auto& result = reply.action_result;
+    notifications::copy_text(result.notification_id, "n-0001");
+    notifications::copy_text(result.action_id, "approve");
+    notifications::copy_text(result.request_id, kRequestId);
+    result.outcome = outcome;
+    notifications::copy_text(result.reason, reason);
+    return reply;
+}
+
 bool same(const Reply& actual, const Reply& expected) {
     if (actual.frame != expected.frame)
         return false;
@@ -158,6 +197,12 @@ bool same(const Reply& actual, const Reply& expected) {
         return a.id_view() == e.id_view() && a.priority == e.priority && a.source_view() == e.source_view()
             && a.title_view() == e.title_view() && a.text_view() == e.text_view() && a.occurred_at == e.occurred_at;
     }
+    if (actual.frame == Frame::action_result) {
+        const auto& a = actual.action_result;
+        const auto& e = expected.action_result;
+        return a.notification_id == e.notification_id && a.action_id == e.action_id && a.request_id == e.request_id
+            && a.outcome == e.outcome && a.reason == e.reason;
+    }
     return actual.frame != Frame::rejected || actual.reason == expected.reason;
 }
 
@@ -179,6 +224,13 @@ void every_server_frame_decodes_as_expected(const std::map<std::string, Golden>&
         { "b2d notification_approve", { .frame = Frame::notification, .notification = approve_notification() } },
         { "b2d notification_full_actions",
             { .frame = Frame::notification, .notification = full_action_notification() } },
+        { "b2d action_succeeded", action_result(notifications::Outcome::succeeded) },
+        { "b2d action_failed_retryable",
+            action_result(notifications::Outcome::failed_retryable, "Couldn't reach GitHub") },
+        { "b2d action_failed_final", action_result(notifications::Outcome::failed_final, "PR closed") },
+        // Neither signals success nor allows a new attempt.
+        { "b2d action_outcome_unspecified", action_result(notifications::Outcome::unknown) },
+        { "b2d action_outcome_unknown", action_result(notifications::Outcome::unknown) },
     };
     size_t checked = 0;
     for (const auto& [name, frame] : golden) {
@@ -225,6 +277,7 @@ int main(int argc, char** argv) {
     connect_needs_room();
     every_server_frame_decodes_as_expected(golden);
     receipts_match_the_golden_frames(golden);
+    action_requests_match_the_golden_frames(golden);
     unknown_and_unspecified_reasons_count_as_busy();
     empty_and_oversized_frames_are_other();
     std::puts("Frames tests passed");

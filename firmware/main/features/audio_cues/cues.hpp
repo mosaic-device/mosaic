@@ -31,6 +31,10 @@ constexpr std::optional<Cue> notification_cue(bool first) {
     return Cue::notification;
 }
 
+// A notification action that succeeded plays the pairing's confirmation tone; a failure is
+// silent, and its reason is on screen.
+constexpr Cue kActionSucceededCue = Cue::connected;
+
 // Speaker output as a percentage of the codec's range. Device settings store the
 // owner's choice; this is the first-boot default.
 constexpr uint8_t kDefaultVolume = 60;

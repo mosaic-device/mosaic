@@ -1,8 +1,10 @@
 #include "screen.hpp"
+#include "../actions.hpp"
 #include "../flow.hpp"
 #include "../store.hpp"
 #include "../../../events/bus.hpp"
 #include "../../clock/service.hpp"
+#include "../../connection/adapters/service.hpp"
 #include "../../led_feedback/patterns.hpp"
 #include "../../../ui/components/controls.hpp"
 #include "../../../ui/generated/design_tokens.h"
@@ -11,6 +13,8 @@
 #include <cstddef>
 #include <ctime>
 #include <string>
+
+#include "esp_random.h"
 
 #ifdef MOSAIC_CONNECTION_STACK_TRACE
 #include "esp_log.h"
@@ -29,6 +33,8 @@ namespace {
     constexpr int kTitleWidth = 960;
 
     Flow s_flow;
+    // The shown notification's actions, on its detail view.
+    Actions s_actions;
     // The notification on screen, taken off the waiting list: a copy, so the store can keep
     // the next ones meanwhile.
     Notification s_shown;
@@ -53,6 +59,10 @@ namespace {
         lv_obj_t* body = nullptr;
         lv_obj_t* title = nullptr;
         lv_obj_t* text = nullptr;
+        lv_obj_t* actions = nullptr;
+        // Each action's button, and the reason under it.
+        std::array<lv_obj_t*, 2> buttons { };
+        std::array<lv_obj_t*, 2> reasons { };
         lv_obj_t* back = nullptr;
     } s_detail;
 
@@ -123,6 +133,45 @@ namespace {
         lv_label_set_text(s_incoming.more, more.c_str());
     }
 
+    // The first action that can be pressed, or Back.
+    void focus_first() {
+        const auto first = s_actions.first_available();
+        lv_group_focus_obj(first ? s_detail.buttons[*first] : s_detail.back);
+    }
+    // Focus left an action only because it couldn't be pressed, such as while it ran.
+    bool s_focus_parked = false;
+    // Each action as Actions says, with the reason under it. Focus on one that can't be pressed
+    // moves to the first that can, or to Back; and returns from Back once one can again, unless
+    // the owner has moved it since.
+    void render_actions() {
+        show(s_detail.actions, s_actions.count() > 0);
+        for (size_t i = 0; i < s_detail.buttons.size(); ++i) {
+            auto* button = s_detail.buttons[i];
+            show(button, i < s_actions.count());
+            if (i >= s_actions.count()) {
+                show(s_detail.reasons[i], false);
+                continue;
+            }
+            const Actions::View view = s_actions.view(i);
+            lv_label_set_text(lv_obj_get_child(button, 0), std::string(view.text).c_str());
+            const bool focused = lv_obj_has_state(button, LV_STATE_FOCUSED);
+            components::render(button, { .focused = focused, .disabled = !view.available, .busy = view.busy });
+            lv_label_set_text(s_detail.reasons[i], std::string(view.reason).c_str());
+            show(s_detail.reasons[i], !view.reason.empty());
+        }
+        lv_group_t* group = lv_obj_get_group(s_detail.back);
+        lv_obj_t* focused = group ? lv_group_get_focused(group) : nullptr;
+        if (focused != s_detail.back)
+            s_focus_parked = false;
+        if (focused && lv_obj_has_state(focused, LV_STATE_DISABLED)) {
+            focus_first();
+            s_focus_parked = !s_actions.first_available();
+        } else if (s_focus_parked && s_actions.first_available()) {
+            focus_first();
+            s_focus_parked = false;
+        }
+    }
+
     void render() {
         const Flow::View view = s_flow.view();
         show(s_incoming.panel, view == Flow::View::incoming);
@@ -136,9 +185,15 @@ namespace {
         render_age();
         render_more();
         s_aged_at = std::time(nullptr);
-        // Each view starts on its first control: View, or Back.
-        lv_obj_t* first = view == Flow::View::detail ? s_detail.back : s_incoming.view;
-        lv_group_focus_obj(first);
+        s_actions.set_online(events::status() == events::Status::connected);
+        render_actions();
+        // Each view starts on its first control: View, or the first action that can be
+        // pressed, or Back. The detail still opens at the top.
+        s_focus_parked = false;
+        if (view == Flow::View::detail)
+            focus_first();
+        else
+            lv_group_focus_obj(s_incoming.view);
         lv_obj_scroll_to_y(s_detail.body, 0, LV_ANIM_OFF);
 #ifdef MOSAIC_CONNECTION_STACK_TRACE
         ESP_LOGI("notification", "UI task stack watermark after %s notification render: %u bytes",
@@ -149,8 +204,16 @@ namespace {
 
     // The one showing is done. The next one waiting opens in its place; after the last, the
     // screen returns to Home, and the ring, which follows the store, to normal.
+    // Takes the next waiting notification to show, with its actions.
+    bool take_next() {
+        if (!store::take(s_shown))
+            return false;
+        s_actions.show(s_shown);
+        return true;
+    }
+
     void finish() {
-        const bool next = store::take(s_shown);
+        const bool next = take_next();
         const bool in_front = navigation::active() == navigation::Screen::notification;
         if (s_flow.finish(lv_tick_get(), next)) {
             render();
@@ -164,6 +227,20 @@ namespace {
     void on_view(components::Request, void*) {
         if (s_flow.open_detail())
             render();
+    }
+    // A press on an action; its index is the context. Running it sends the request to the server.
+    void on_action(components::Request, void* context) {
+        std::array<uint8_t, 16> random;
+        esp_fill_random(random.data(), random.size());
+        const auto request
+            = s_actions.press(reinterpret_cast<uintptr_t>(context), lv_tick_get(), make_request_id(random));
+        if (request) {
+            if (connection::adapters::service::send_action(*request))
+                store::note_sent(*request);
+            else
+                s_actions.send_failed();
+        }
+        render_actions();
     }
     void on_close(components::Request, void*) {
         finish();
@@ -242,10 +319,39 @@ namespace {
         lv_obj_set_width(title, lv_pct(75));
         auto* text = components::text(body, "", styles::Text::body);
         lv_obj_set_width(text, lv_pct(75));
-        auto* back = components::back_button(header, { .callback = on_close });
-        s_detail = {
-            .panel = panel, .source = source, .age = age, .body = body, .title = title, .text = text, .back = back
+        // The actions follow the text, each with room for why it failed or can't be pressed.
+        auto* actions = row(body, LV_FLEX_ALIGN_START);
+        lv_obj_set_flex_align(actions, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+        lv_obj_set_style_pad_column(actions, TOKEN_FIRMWARE_SPACE_CONTROL, 0);
+        lv_obj_set_style_margin_top(actions, TOKEN_SPACE_4, 0);
+        components::allow_focus_overflow(actions);
+        Detail detail {
+            .panel = panel, .source = source, .age = age, .body = body, .title = title, .text = text, .actions = actions
         };
+        for (size_t i = 0; i < detail.buttons.size(); ++i) {
+            auto* cell = lv_obj_create(actions);
+            lv_obj_remove_style_all(cell);
+            lv_obj_set_size(cell, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+            lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_COLUMN);
+            lv_obj_set_style_pad_row(cell, TOKEN_SPACE_3, 0);
+            components::allow_focus_overflow(cell);
+            auto* button = components::button(cell, "", i == 0 ? styles::Control::primary : styles::Control::secondary,
+                { .callback = on_action, .context = reinterpret_cast<void*>(static_cast<uintptr_t>(i)) });
+            lv_obj_set_width(button, LV_SIZE_CONTENT);
+            lv_obj_set_style_min_width(button, 240, 0);
+            lv_obj_set_style_pad_hor(button, TOKEN_SPACE_10, 0);
+            auto* label = lv_obj_get_child(button, 0);
+            lv_obj_set_width(label, LV_SIZE_CONTENT);
+            lv_obj_center(label);
+            auto* reason = components::text(cell, "", styles::Text::body, true);
+            lv_obj_set_width(reason, LV_SIZE_CONTENT);
+            lv_obj_set_style_max_width(reason, 480, 0);
+            detail.buttons[i] = button;
+            detail.reasons[i] = reason;
+        }
+        // Created last, so focus reaches it after the actions.
+        detail.back = components::back_button(header, { .callback = on_close });
+        s_detail = detail;
     }
 
     bool create(lv_obj_t* container, void*) {
@@ -279,7 +385,7 @@ namespace {
             finish();
         // Nothing showing: the one that has waited longest opens.
         if (s_flow.start(now, store::waiting() > 0)) {
-            if (store::take(s_shown)) {
+            if (take_next()) {
                 render();
                 s_opened = navigation::open(navigation::Screen::notification);
             } else {
@@ -287,6 +393,23 @@ namespace {
                 s_flow.finish(now, false);
             }
         }
+        // Results come whatever is showing; only the running attempt's counts.
+        bool changed = false;
+        ActionResult result;
+        while (store::take_result(result)) {
+            if (s_flow.view() == Flow::View::none)
+                continue;
+            const auto ended = s_actions.receive(result);
+            changed |= ended.has_value();
+            if (ended == Actions::Phase::succeeded)
+                events::post_action_succeeded();
+        }
+        if (s_flow.view() != Flow::View::none) {
+            changed |= s_actions.set_online(events::status() == events::Status::connected);
+            changed |= s_actions.tick(now);
+        }
+        if (changed && s_flow.view() == Flow::View::detail)
+            render_actions();
         // Count ones that arrive while it's showing.
         if (s_flow.view() == Flow::View::incoming && store::waiting() != s_more)
             render_more();

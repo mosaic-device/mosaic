@@ -115,6 +115,7 @@ add_executable(mosaic-preview
   "${MAIN}/features/home/screen.cpp"
   "${MAIN}/features/led_feedback/patterns.cpp"
   "${MAIN}/features/led_feedback/service.cpp"
+  "${MAIN}/features/notifications/actions.cpp"
   "${MAIN}/features/notifications/inbox.cpp"
   "${MAIN}/features/notifications/notification.cpp"
   "${MAIN}/features/notifications/store.cpp"

@@ -48,6 +48,9 @@ namespace {
         if (const auto cue = notification_cue(*static_cast<const bool*>(data)))
             enqueue(*cue);
     }
+    void on_action_succeeded(void*, esp_event_base_t, int32_t, void*) {
+        enqueue(kActionSucceededCue);
+    }
     bool audible() {
         return output().audible();
     }
@@ -95,6 +98,8 @@ esp_err_t start() {
     ESP_RETURN_ON_ERROR(events::subscribe(MOSAIC_EVENT_STATUS_CHANGED, on_status, nullptr, nullptr), kTag, "Status");
     ESP_RETURN_ON_ERROR(
         events::subscribe(MOSAIC_EVENT_NOTIFICATION_RECEIVED, on_notification, nullptr, nullptr), kTag, "Notification");
+    ESP_RETURN_ON_ERROR(
+        events::subscribe(MOSAIC_EVENT_ACTION_SUCCEEDED, on_action_succeeded, nullptr, nullptr), kTag, "Action");
     ESP_LOGI(kTag, "Speaker ready: volume %u%%%s", s_volume.load(), s_muted.load() ? ", muted" : "");
     return ESP_OK;
 }

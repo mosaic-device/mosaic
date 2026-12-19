@@ -118,6 +118,7 @@ Action Policy::received(uint64_t, Frame frame, Reject reason) {
         phase_ = Phase::closing;
         return Action::close;
     case Frame::notification:
+    case Frame::action_result:
     case Frame::other:
         return Action::none;
     }

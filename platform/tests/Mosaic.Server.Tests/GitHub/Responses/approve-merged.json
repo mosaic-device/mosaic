@@ -1,0 +1,10 @@
+{
+  "url": "https://api.github.com/repos/example-org/example-repo/pulls/1",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "merged": true,
+    "requested_reviewers": [],
+    "state": "closed"
+  }
+}

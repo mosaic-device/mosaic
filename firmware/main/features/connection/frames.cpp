@@ -67,6 +67,22 @@ size_t encode_receipt(std::string_view id, notifications::Receipt receipt, std::
     return pb_encode(&stream, mosaic_device_v1_DeviceToBackendEnvelope_fields, &envelope) ? stream.bytes_written : 0;
 }
 
+size_t encode_action_request(const notifications::ActionRequest& request, std::span<uint8_t> out) {
+    mosaic_device_v1_DeviceToBackendEnvelope envelope = mosaic_device_v1_DeviceToBackendEnvelope_init_zero;
+    envelope.which_payload = mosaic_device_v1_DeviceToBackendEnvelope_notification_action_request_tag;
+    auto& to = envelope.payload.notification_action_request;
+    static_assert(sizeof(to.notification_id) == std::tuple_size_v<decltype(request.notification_id)>);
+    static_assert(sizeof(to.action_id) == std::tuple_size_v<decltype(request.action_id)>);
+    static_assert(sizeof(to.request_id) == std::tuple_size_v<decltype(request.request_id)>);
+    if (request.notification_id.back() != '\0' || request.action_id.back() != '\0' || request.request_id.back() != '\0')
+        return 0;
+    std::ranges::copy(request.notification_id, to.notification_id);
+    std::ranges::copy(request.action_id, to.action_id);
+    std::ranges::copy(request.request_id, to.request_id);
+    pb_ostream_t stream = pb_ostream_from_buffer(out.data(), out.size());
+    return pb_encode(&stream, mosaic_device_v1_DeviceToBackendEnvelope_fields, &envelope) ? stream.bytes_written : 0;
+}
+
 Reply decode_reply(std::span<const uint8_t> frame) {
     if (frame.size() > kReceiveLimit)
         return { };
@@ -113,6 +129,31 @@ Reply decode_reply(std::span<const uint8_t> frame) {
             decoded.running_text = std::to_array(action.running_text);
             decoded.success_text = std::to_array(action.success_text);
             decoded.requires_confirmation = action.requires_confirmation;
+        }
+        return reply;
+    }
+    case mosaic_device_v1_BackendToDeviceEnvelope_notification_action_result_tag: {
+        Reply reply { .frame = Frame::action_result };
+        const auto& from = envelope.payload.notification_action_result;
+        auto& to = reply.action_result;
+        to.notification_id = std::to_array(from.notification_id);
+        to.action_id = std::to_array(from.action_id);
+        to.request_id = std::to_array(from.request_id);
+        to.reason = std::to_array(from.reason);
+        switch (from.outcome) {
+        case mosaic_device_v1_NotificationActionOutcome_NOTIFICATION_ACTION_OUTCOME_SUCCEEDED:
+            to.outcome = notifications::Outcome::succeeded;
+            break;
+        case mosaic_device_v1_NotificationActionOutcome_NOTIFICATION_ACTION_OUTCOME_FAILED_RETRYABLE:
+            to.outcome = notifications::Outcome::failed_retryable;
+            break;
+        case mosaic_device_v1_NotificationActionOutcome_NOTIFICATION_ACTION_OUTCOME_FAILED_FINAL:
+            to.outcome = notifications::Outcome::failed_final;
+            break;
+        default:
+            // Omitted, or newer than this firmware: neither success nor leave to try anew.
+            to.outcome = notifications::Outcome::unknown;
+            break;
         }
         return reply;
     }

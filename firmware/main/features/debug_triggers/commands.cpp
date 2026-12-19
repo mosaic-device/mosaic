@@ -22,10 +22,14 @@ namespace {
 
     // A notification as the server would send one, stored and announced like one, with a new
     // ID each time.
-    esp_err_t send_sample(const std::string& title, const char* text) {
+    esp_err_t send_sample(const std::string& title, const char* text, const notifications::Action* action = nullptr) {
         static unsigned count = 0;
         notifications::Notification n;
-        notifications::copy_text(n.id, "debug-" + std::to_string(++count));
+        notifications::copy_text(n.id, std::string(kSamplePrefix) + std::to_string(++count));
+        if (action) {
+            n.actions[0] = *action;
+            n.action_count = 1;
+        }
         notifications::copy_text(n.source, "Mosaic");
         notifications::copy_text(n.title, title);
         notifications::copy_text(n.text, text);
@@ -47,6 +51,46 @@ namespace {
         return ESP_OK;
     }
 
+    // A review request with Approve, as GitHub's would have, answered with `trigger result`.
+    esp_err_t send_action_sample() {
+        notifications::Action approve;
+        notifications::copy_text(approve.id, "approve");
+        notifications::copy_text(approve.label, "Approve");
+        notifications::copy_text(approve.running_text, "Approving\xE2\x80\xA6");
+        notifications::copy_text(approve.success_text, "Approved \xE2\x9C\x93");
+        approve.requires_confirmation = true;
+        return send_sample("Sample review request",
+            "Sent from the debug console. Approve it, then answer with trigger result succeeded, retryable, final "
+            "or unknown, or let it time out.",
+            &approve);
+    }
+
+    // Answers the last action the screen sent, as the server would.
+    bool answer(const char* outcome) {
+        notifications::ActionRequest request;
+        if (!notifications::store::last_sent(request))
+            return false;
+        notifications::ActionResult result;
+        result.notification_id = request.notification_id;
+        result.action_id = request.action_id;
+        result.request_id = request.request_id;
+        if (std::strcmp(outcome, "succeeded") == 0) {
+            result.outcome = notifications::Outcome::succeeded;
+        } else if (std::strcmp(outcome, "retryable") == 0) {
+            result.outcome = notifications::Outcome::failed_retryable;
+            notifications::copy_text(result.reason, "Couldn't reach GitHub");
+        } else if (std::strcmp(outcome, "final") == 0) {
+            result.outcome = notifications::Outcome::failed_final;
+            notifications::copy_text(result.reason, "PR closed");
+        } else if (std::strcmp(outcome, "unknown") == 0) {
+            result.outcome = notifications::Outcome::unknown;
+        } else {
+            return false;
+        }
+        notifications::store::post_result(result);
+        return true;
+    }
+
     // The burst size, from 1 to kBurstMax. False for anything else.
     bool parse_count(const char* text, long& count) {
         char* end = nullptr;
@@ -61,14 +105,22 @@ namespace {
         if (argc == 2 && std::strcmp(argv[1], "notification") == 0) {
             err = send_sample(
                 "Sample notification", "Sent from the debug console. Notifications from the server look the same.");
+        } else if (argc == 2 && std::strcmp(argv[1], "action") == 0) {
+            err = send_action_sample();
+        } else if (argc == 3 && std::strcmp(argv[1], "result") == 0) {
+            if (!answer(argv[2])) {
+                std::printf("usage: trigger result succeeded|retryable|final|unknown, after sending an action\n");
+                return 1;
+            }
+            return 0;
         } else if ((argc == 2 || argc == 3) && std::strcmp(argv[1], "burst") == 0
             && (argc == 2 || parse_count(argv[2], count))) {
             err = send_burst(count);
         } else if (argc == 2 && events::parse(argv[1], status)) {
             err = events::set_status(status);
         } else {
-            std::printf("usage: trigger notification|burst [1-%ld]|pairing|connected|disconnected|error|update|"
-                        "reconnecting\n",
+            std::printf("usage: trigger notification|burst [1-%ld]|action|result <outcome>|pairing|connected|"
+                        "disconnected|error|update|reconnecting\n",
                 kBurstMax);
             return 1;
         }
@@ -114,8 +166,8 @@ namespace {
 
     constexpr Command kCommands[] = {
         { "trigger",
-            "Post a notification, a burst of them, or set status: pairing, connected, disconnected, error, update "
-            "or reconnecting",
+            "Post a notification, a burst of them, or one with an action and its result; or set status: pairing, "
+            "connected, disconnected, error, update or reconnecting",
             "<event>", trigger },
         { "volume", "Show or set the saved cue volume (10-100)", "[10-100]", volume },
         { "mute", "Show or set the saved cue muting", "[on|off]", mute },

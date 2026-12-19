@@ -86,7 +86,7 @@ internal sealed class GitHubActivityClient(IHttpClientFactory clients, TimeProvi
         && long.TryParse(values.FirstOrDefault(), NumberStyles.None, CultureInfo.InvariantCulture, out var number)
             ? number : null;
 
-    private static string? NextLink(HttpResponseMessage response)
+    internal static string? NextLink(HttpResponseMessage response)
     {
         if (response.Headers.TryGetValues("Link", out var headers))
         {

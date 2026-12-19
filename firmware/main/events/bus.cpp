@@ -93,6 +93,18 @@ esp_err_t post_notification(bool first) {
     return err;
 }
 
+esp_err_t post_action_succeeded() {
+    const esp_event_loop_handle_t target = loop.load();
+    if (target == nullptr)
+        return ESP_ERR_INVALID_STATE;
+    const esp_err_t err = esp_event_post_to(target, MOSAIC_EVENT, MOSAIC_EVENT_ACTION_SUCCEEDED, nullptr, 0, kPostWait);
+    if (err == ESP_OK)
+        ESP_LOGI(kTag, "Action succeeded");
+    else
+        ESP_LOGE(kTag, "Action success not posted: %s", esp_err_to_name(err));
+    return err;
+}
+
 Status status() {
     return current.load();
 }

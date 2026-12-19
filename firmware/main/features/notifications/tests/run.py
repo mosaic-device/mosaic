@@ -9,25 +9,30 @@ from pathlib import Path
 
 feature = Path(__file__).resolve().parents[1]
 compiler = shlex.split(os.environ.get("CXX", "c++"))
-sources = [
-    feature / "notification.cpp",
-    feature / "inbox.cpp",
-    feature / "store.cpp",
-    feature / "tests/notifications_test.cpp",
-]
+# Each test program and the feature sources it covers.
+programs = {
+    "notifications": [
+        feature / "notification.cpp",
+        feature / "inbox.cpp",
+        feature / "store.cpp",
+        feature / "tests/notifications_test.cpp",
+    ],
+    "actions": [feature / "notification.cpp", feature / "actions.cpp", feature / "tests/actions_test.cpp"],
+}
 
 with tempfile.TemporaryDirectory(prefix="mosaic-notifications-") as work:
     env = {**os.environ, "TMPDIR": work, "TMP": work, "TEMP": work}
-    exe = Path(work) / "notifications"
-    subprocess.run(
-        compiler
-        + ["-std=c++23", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra", "-Werror", "-pedantic", "-UNDEBUG"]
-        + [str(source) for source in sources]
-        + ["-o", str(exe)],
-        check=True,
-        env=env,
-    )
-    subprocess.run([str(exe)], check=True, env=env, timeout=60)
+    for name, sources in programs.items():
+        exe = Path(work) / name
+        subprocess.run(
+            compiler
+            + ["-std=c++23", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra", "-Werror", "-pedantic", "-UNDEBUG"]
+            + [str(source) for source in sources]
+            + ["-o", str(exe)],
+            check=True,
+            env=env,
+        )
+        subprocess.run([str(exe)], check=True, env=env, timeout=60)
 
 # Decision logic stays hardware-free so these tests exercise the code that ships.
 # Only adapters/ and ui/ may include IDF, FreeRTOS or LVGL headers.

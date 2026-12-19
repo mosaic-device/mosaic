@@ -369,7 +369,7 @@ internal sealed class GitHubActivityScan(GitHubActivityClient client, Integratio
         }
     }
 
-    private static string? RepositoryPath(string name)
+    internal static string? RepositoryPath(string name)
     {
         var parts = name.Split('/');
         return parts is [var owner, var repo] && owner.Length > 0 && repo.Length > 0 && repo is not ("." or "..")

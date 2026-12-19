@@ -1,0 +1,6 @@
+{
+  "url": "https://api.github.com/repos/example-org/example-repo/pulls/1/reviews",
+  "status": 200,
+  "headers": {},
+  "body": []
+}

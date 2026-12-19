@@ -142,6 +142,33 @@ public sealed class MosaicDatabase
                     REFERENCES github_activity (integration_id, event_id) ON DELETE CASCADE
             ) STRICT;
             """),
+        new(10, "github_review_attempts", """
+            CREATE TABLE github_review_attempts (
+                device_id INTEGER NOT NULL,
+                request_id TEXT NOT NULL,
+                notification_id TEXT NOT NULL,
+                action_id TEXT NOT NULL,
+                account_id TEXT NOT NULL,
+                repository TEXT NOT NULL,
+                pull_number INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                outcome INTEGER,
+                reason TEXT NOT NULL DEFAULT '',
+                uncertain INTEGER NOT NULL DEFAULT 0 CHECK (uncertain IN (0, 1)),
+                PRIMARY KEY (device_id, request_id)
+            ) STRICT;
+
+            CREATE INDEX github_review_attempts_expiry ON github_review_attempts (expires_at);
+            CREATE INDEX github_review_attempts_uncertain
+                ON github_review_attempts (account_id, repository COLLATE NOCASE, pull_number, expires_at)
+                WHERE uncertain = 1;
+            """),
+        new(11, "github_review_submission_identity", """
+            ALTER TABLE github_review_attempts ADD COLUMN submitted_at INTEGER;
+            ALTER TABLE github_review_attempts ADD COLUMN prior_approval_id INTEGER;
+            UPDATE github_review_attempts SET submitted_at = expires_at - 86400
+                WHERE uncertain = 1;
+            """),
     ];
 
     /// <summary>How long a statement waits for another connection's lock unless told otherwise.</summary>
