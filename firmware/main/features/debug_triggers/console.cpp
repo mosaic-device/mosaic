@@ -28,6 +28,8 @@ esp_err_t start() {
     esp_console_repl_t* repl = nullptr;
     esp_console_repl_config_t repl_config = ESP_CONSOLE_REPL_CONFIG_DEFAULT();
     repl_config.prompt = "mosaic>";
+    // Commands build whole notifications on the stack, more than the default 4 KB holds.
+    repl_config.task_stack_size = 8192;
     esp_console_dev_uart_config_t uart_config = ESP_CONSOLE_DEV_UART_CONFIG_DEFAULT();
     esp_err_t err = esp_console_new_repl_uart(&uart_config, &repl_config, &repl);
     if (err != ESP_OK)
