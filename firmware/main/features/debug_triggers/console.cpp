@@ -1,6 +1,9 @@
 #include "console.hpp"
 
 #include "commands.hpp"
+#ifdef MOSAIC_DISPLAY_BENCHMARK
+#include "../../ui/display_benchmark.hpp"
+#endif
 
 #include "esp_console.h"
 #include "linenoise/linenoise.h"
@@ -35,6 +38,11 @@ esp_err_t start() {
         if (err != ESP_OK)
             return err;
     }
+#ifdef MOSAIC_DISPLAY_BENCHMARK
+    err = add({ "bench", "Measure how fast the display redraws", "[seconds]", ui::benchmark::run });
+    if (err != ESP_OK)
+        return err;
+#endif
     // Echo keystrokes instead of redrawing the whole line on each one; the redraws flicker in idf.py monitor.
     linenoiseSetDumbMode(1);
     return esp_console_start_repl(repl);

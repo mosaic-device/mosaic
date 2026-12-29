@@ -18,6 +18,14 @@ if(MOSAIC_DISPLAY_DIAGNOSTICS)
 
 endif()
 
+option(MOSAIC_DISPLAY_BENCHMARK "Add a console command that measures how fast the display redraws" OFF)
+if(MOSAIC_DISPLAY_BENCHMARK)
+    if(NOT MOSAIC_DEBUG_TRIGGERS OR MOSAIC_DISPLAY_DIAGNOSTICS)
+        message(FATAL_ERROR "MOSAIC_DISPLAY_BENCHMARK needs MOSAIC_DEBUG_TRIGGERS and can't be combined with MOSAIC_DISPLAY_DIAGNOSTICS")
+    endif()
+    list(APPEND diagnostic_sources "ui/display_benchmark.cpp")
+endif()
+
 option(MOSAIC_ENCODER_TRACE "Log every rotary encoder step and button press" OFF)
 option(MOSAIC_BRIGHTNESS_TRACE "Log ambient light readings and brightness changes" OFF)
 option(MOSAIC_CONNECTION_STACK_TRACE "Log stack watermarks while receiving and displaying notifications" OFF)
@@ -125,5 +133,14 @@ if(MOSAIC_DISPLAY_DIAGNOSTICS)
     target_link_options(${COMPONENT_LIB} INTERFACE
         "-Wl,--wrap=ppa_do_scale_rotate_mirror"
         "-Wl,--wrap=display_bridge_pipeline_wait_free_buf"
+    )
+endif()
+
+if(MOSAIC_DISPLAY_BENCHMARK)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE MOSAIC_DISPLAY_BENCHMARK=1)
+    target_link_options(${COMPONENT_LIB} INTERFACE
+        "-Wl,--wrap=display_bridge_pipeline_wait_free_buf"
+        "-Wl,--wrap=display_bridge_dma2d_copy_sync"
+        "-Wl,--wrap=esp_cache_msync"
     )
 endif()
