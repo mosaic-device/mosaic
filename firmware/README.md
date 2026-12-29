@@ -97,6 +97,27 @@ With `MOSAIC_DEBUG_TRIGGERS` (and in the preview), the `mosaic>` console accepts
 
 The normal firmware contains no trigger code; CI checks this.
 
+## Display speed
+
+LVGL draws the screen in strips, and the P4's pixel accelerator (PPA) rotates each one into the frame buffer. `main/drivers/rotation.cpp` gives LVGL a second buffer so it draws one strip while the PPA rotates the last. `MOSAIC_DISPLAY_BENCHMARK` adds a `bench [seconds]` command to the debug console that measures this:
+
+```sh
+python3 scripts/firmware.py -B build/bench -D SDKCONFIG=build/bench/sdkconfig -D MOSAIC_DEBUG_TRIGGERS=ON -D MOSAIC_DISPLAY_BENCHMARK=ON build
+```
+
+For each motion it prints frames per second, the milliseconds of work per frame, the strips per frame, and the time spent syncing the cache and copying between frame buffers; then free memory and the least stack each task has had left. The panel refreshes about 55 times a second, so that is the ceiling. Measured on a v1.3 board, in frames per second:
+
+| Motion                          | Before | Now |
+| ------------------------------- | ------ | --- |
+| `full`: redraw every pixel      | 20     | 36  |
+| `swap`: change screens          | 20     | 37  |
+| `slide`: move a whole screen    | 28     | 51  |
+| `fade`: fade a whole screen     | 14     | 27  |
+| `focus`: move the focus ring    | 30     | 55  |
+| `card`: move one card           | 30     | 55  |
+
+What didn't help: running from PSRAM (`CONFIG_SPIRAM_XIP_FROM_PSRAM`) changed nothing, and the adapter's `enable_ppa_accel` crashes with two draw units. Animate by moving things rather than fading them, and keep what moves small; `main/ui/motion.hpp` has the shared movements.
+
 ## Phone setup
 
 1. Scan the Wi-Fi QR code on the screen, or join `Mosaic-XXXXXX` with the password shown.
