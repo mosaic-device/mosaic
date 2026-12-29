@@ -95,6 +95,7 @@ add_executable(mosaic-preview
   "${SETUP_ASSETS_CPP}"
   "${MAIN}/app_main.cpp"
   "${MAIN}/app/screens.cpp"
+  "${MAIN}/ui/motion.cpp"
   "${MAIN}/ui/runtime.cpp"
   "${MAIN}/ui/navigation/host.cpp"
   "${MAIN}/ui/navigation/navigator.cpp"

@@ -18,6 +18,14 @@ if(MOSAIC_DISPLAY_DIAGNOSTICS)
 
 endif()
 
+option(MOSAIC_DISPLAY_BENCHMARK "Add a console command that measures how fast the display redraws" OFF)
+if(MOSAIC_DISPLAY_BENCHMARK)
+    if(NOT MOSAIC_DEBUG_TRIGGERS OR MOSAIC_DISPLAY_DIAGNOSTICS)
+        message(FATAL_ERROR "MOSAIC_DISPLAY_BENCHMARK needs MOSAIC_DEBUG_TRIGGERS and can't be combined with MOSAIC_DISPLAY_DIAGNOSTICS")
+    endif()
+    list(APPEND diagnostic_sources "ui/display_benchmark.cpp")
+endif()
+
 option(MOSAIC_ENCODER_TRACE "Log every rotary encoder step and button press" OFF)
 option(MOSAIC_BRIGHTNESS_TRACE "Log ambient light readings and brightness changes" OFF)
 option(MOSAIC_CONNECTION_STACK_TRACE "Log stack watermarks while receiving and displaying notifications" OFF)
@@ -27,6 +35,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/ui/generated/assets/sources.cmake")
 idf_component_register(
     SRCS "app_main.cpp"
          "app/screens.cpp"
+         "ui/motion.cpp"
          "ui/runtime.cpp"
          "ui/navigation/host.cpp"
          "ui/navigation/navigator.cpp"
@@ -37,6 +46,7 @@ idf_component_register(
          "drivers/encoder.cpp"
          "drivers/encoder_logic.cpp"
          "drivers/leds.cpp"
+         "drivers/rotation.cpp"
          "drivers/speaker.cpp"
          "features/brightness/policy.cpp"
          "features/brightness/service.cpp"
@@ -116,6 +126,9 @@ if(MOSAIC_CONNECTION_STACK_TRACE)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE MOSAIC_CONNECTION_STACK_TRACE=1)
 endif()
 
+# Lets drivers/rotation.cpp overlap the adapter's PPA rotations with drawing.
+target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=ppa_do_scale_rotate_mirror")
+
 # IDF supplies the cross-compiler; fail instead of silently building owned code as C++17.
 target_compile_features(${COMPONENT_LIB} PRIVATE cxx_std_23)
 
@@ -123,7 +136,15 @@ target_compile_features(${COMPONENT_LIB} PRIVATE cxx_std_23)
 if(MOSAIC_DISPLAY_DIAGNOSTICS)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE MOSAIC_DISPLAY_DIAGNOSTICS=1)
     target_link_options(${COMPONENT_LIB} INTERFACE
-        "-Wl,--wrap=ppa_do_scale_rotate_mirror"
         "-Wl,--wrap=display_bridge_pipeline_wait_free_buf"
+    )
+endif()
+
+if(MOSAIC_DISPLAY_BENCHMARK)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE MOSAIC_DISPLAY_BENCHMARK=1)
+    target_link_options(${COMPONENT_LIB} INTERFACE
+        "-Wl,--wrap=display_bridge_pipeline_wait_free_buf"
+        "-Wl,--wrap=display_bridge_dma2d_copy_sync"
+        "-Wl,--wrap=esp_cache_msync"
     )
 endif()

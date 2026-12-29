@@ -211,8 +211,12 @@ lv_obj_t* action_row(lv_obj_t* parent, const char* label, Action action) {
 }
 void render_switch(lv_obj_t* row, bool on) {
     lv_obj_set_state(row, LV_STATE_CHECKED, on);
-    if (auto* indicator = lv_obj_get_child(row, 1))
-        lv_obj_set_state(indicator, LV_STATE_CHECKED, on);
+    auto* indicator = lv_obj_get_child(row, 1);
+    if (!indicator || lv_obj_has_state(indicator, LV_STATE_CHECKED) == on)
+        return;
+    lv_obj_set_state(indicator, LV_STATE_CHECKED, on);
+    // The switch only animates a change it is told about.
+    lv_obj_send_event(indicator, LV_EVENT_VALUE_CHANGED, nullptr);
 }
 namespace {
     struct LevelBinding {

@@ -1,5 +1,6 @@
 #include "host.hpp"
 #include "../../drivers/encoder.hpp"
+#include "../motion.hpp"
 #include <array>
 #include <initializer_list>
 namespace mosaic::ui::navigation {
@@ -42,6 +43,17 @@ namespace {
         if (group && !lv_group_get_focused(group))
             lv_group_focus_next(group);
     }
+    // Settings opens from the right and a notification from below; leaving either goes back
+    // the way it came. Boot and setup just appear: setup's credentials wait for their frame.
+    void animate(Slot previous, Slot active) {
+        using motion::From;
+        if (previous == kSlots || previous == kSetup || active == kSetup)
+            return;
+        const bool vertical = previous == kNotification || active == kNotification;
+        const bool deeper = active > previous;
+        motion::enter(s_containers[active].object,
+            vertical ? (deeper ? From::below : From::above) : (deeper ? From::right : From::left));
+    }
     // Shows the active screen's container and gives the encoder its focus group,
     // which remembers the focused control from the last visit.
     void show_active() {
@@ -63,6 +75,7 @@ namespace {
             ensure_focus(group);
         }
         drivers::encoder::set_group(s_containers[active].group);
+        animate(s_shown, active);
         s_shown = active;
     }
     // Home, Settings or the notification screen; null for provisioning's screens.
@@ -117,6 +130,8 @@ namespace {
         return created;
     }
     bool create(lv_obj_t* root, void*) {
+        // An arriving screen starts partly outside the root, which must not scroll to it.
+        lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
         if (!create_container(root, kSetup, s_screens.setup.create, s_screens.setup.context)
             || !create_container(root, kHome, s_screens.home.create, s_screens.home.context)
             || !create_container(root, kSettings, s_screens.settings.create, s_screens.settings.context)
