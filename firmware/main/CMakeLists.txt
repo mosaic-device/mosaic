@@ -35,6 +35,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/ui/generated/assets/sources.cmake")
 idf_component_register(
     SRCS "app_main.cpp"
          "app/screens.cpp"
+         "ui/motion.cpp"
          "ui/runtime.cpp"
          "ui/navigation/host.cpp"
          "ui/navigation/navigator.cpp"

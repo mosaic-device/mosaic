@@ -1,4 +1,5 @@
 #include "styles.hpp"
+#include "../motion.hpp"
 #include <initializer_list>
 #include "../generated/design_tokens.h"
 namespace mosaic::ui::styles {
@@ -50,6 +51,8 @@ void initialize() {
     lv_style_set_border_width(&busy, TOKEN_FOCUS_WIDTH);
     fill(&track, TOKEN_COLOR_FIELD_DARK);
     lv_style_set_radius(&track, TOKEN_RADIUS_FULL);
+    // Switches and sliders glide to their new value.
+    lv_style_set_anim_duration(&track, motion::kControlMs);
     fill(&track_fill, TOKEN_COLOR_PRIMARY_DARK);
     lv_style_set_radius(&track_fill, TOKEN_RADIUS_FULL);
     fill(&knob, TOKEN_COLOR_FOREGROUND_DARK);

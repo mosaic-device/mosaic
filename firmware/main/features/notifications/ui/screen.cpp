@@ -7,6 +7,7 @@
 #include "../../connection/adapters/service.hpp"
 #include "../../led_feedback/patterns.hpp"
 #include "../../../ui/components/controls.hpp"
+#include "../../../ui/motion.hpp"
 #include "../../../ui/generated/design_tokens.h"
 
 #include <array>
@@ -217,6 +218,8 @@ namespace {
         const bool in_front = navigation::active() == navigation::Screen::notification;
         if (s_flow.finish(lv_tick_get(), next)) {
             render();
+            if (in_front)
+                ui::motion::enter(s_incoming.panel, ui::motion::From::below);
             // Left another way, such as setup taking over: open again for the next one.
             s_opened = in_front || navigation::open(navigation::Screen::notification);
             return;
@@ -225,8 +228,10 @@ namespace {
             navigation::back();
     }
     void on_view(components::Request, void*) {
-        if (s_flow.open_detail())
+        if (s_flow.open_detail()) {
             render();
+            ui::motion::enter(s_detail.panel, ui::motion::From::right);
+        }
     }
     // A press on an action; its index is the context. Running it sends the request to the server.
     void on_action(components::Request, void* context) {
@@ -358,6 +363,8 @@ namespace {
         // Both views sit inside the screen's container, which has to let Back's focus ring
         // reach into the screen margin, as a page does.
         components::allow_focus_overflow(container);
+        // An arriving view starts partly outside it.
+        lv_obj_remove_flag(container, LV_OBJ_FLAG_SCROLLABLE);
         create_incoming(container);
         create_detail(container);
         show(s_incoming.panel, false);
