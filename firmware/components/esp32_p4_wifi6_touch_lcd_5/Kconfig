@@ -85,6 +85,14 @@ menu "Board Support Package(ESP32-P4)"
                 Let DPI LCD driver create a specified number of frame-size buffers. Only when it is set to multiple can the avoiding tearing be turned on.
          
             
+        config BSP_LCD_DRAW_BUFFER_HEIGHT
+            int "Draw buffer height in panel rows"
+            default 50
+            range 10 320
+            help
+                LVGL draws into an internal-RAM buffer of this many 720-pixel rows, then copies it to the frame buffer.
+                Larger buffers need fewer passes per frame.
+
         config BSP_DISPLAY_BRIGHTNESS_LEDC_CH
         int "LEDC channel index"
         default 1
