@@ -1,4 +1,5 @@
 #include "display.hpp"
+#include "rotation.hpp"
 #include <algorithm>
 #include <atomic>
 #include "bsp/display.h"
@@ -61,6 +62,12 @@ esp_err_t start() {
     s_display = bsp_display_start_with_config(&cfg);
     if (!s_display)
         return ESP_FAIL;
+    if (!lock())
+        return ESP_ERR_TIMEOUT;
+    const esp_err_t rotation_err = rotation::start(s_display);
+    unlock();
+    if (rotation_err != ESP_OK)
+        ESP_LOGE("mosaic_display", "Drawing with one buffer: %s", esp_err_to_name(rotation_err));
     // The BSP has now configured the backlight PWM with duty=0, so releasing
     // a previous reboot's pad hold cannot reveal panel initialization.
     const esp_err_t release_err = gpio_hold_dis(BSP_LCD_BACKLIGHT);

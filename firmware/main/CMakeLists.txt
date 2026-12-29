@@ -45,6 +45,7 @@ idf_component_register(
          "drivers/encoder.cpp"
          "drivers/encoder_logic.cpp"
          "drivers/leds.cpp"
+         "drivers/rotation.cpp"
          "drivers/speaker.cpp"
          "features/brightness/policy.cpp"
          "features/brightness/service.cpp"
@@ -124,6 +125,9 @@ if(MOSAIC_CONNECTION_STACK_TRACE)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE MOSAIC_CONNECTION_STACK_TRACE=1)
 endif()
 
+# Lets drivers/rotation.cpp overlap the adapter's PPA rotations with drawing.
+target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=ppa_do_scale_rotate_mirror")
+
 # IDF supplies the cross-compiler; fail instead of silently building owned code as C++17.
 target_compile_features(${COMPONENT_LIB} PRIVATE cxx_std_23)
 
@@ -131,7 +135,6 @@ target_compile_features(${COMPONENT_LIB} PRIVATE cxx_std_23)
 if(MOSAIC_DISPLAY_DIAGNOSTICS)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE MOSAIC_DISPLAY_DIAGNOSTICS=1)
     target_link_options(${COMPONENT_LIB} INTERFACE
-        "-Wl,--wrap=ppa_do_scale_rotate_mirror"
         "-Wl,--wrap=display_bridge_pipeline_wait_free_buf"
     )
 endif()

@@ -11,6 +11,7 @@ int holds = 0;
 int on_calls = 0;
 int lit_percent = -1;
 int redraws = 0;
+int rotation_starts = 0;
 void (*shutdown_callback)() = nullptr;
 }
 int64_t esp_timer_get_time() {
@@ -67,9 +68,16 @@ esp_err_t esp_register_shutdown_handler(void (*callback)()) {
 void lv_obj_invalidate(lv_obj_t*) {
     ++redraws;
 }
+// Out of memory for the second buffer: the display must still start.
+esp_err_t mosaic::drivers::rotation::start(lv_display_t* display) {
+    assert(display);
+    ++rotation_starts;
+    return ESP_ERR_NO_MEM;
+}
 int main() {
     using namespace mosaic::drivers::display;
     assert(start() == ESP_OK && !held && !light);
+    assert(start() == ESP_OK && rotation_starts == 1);
     assert(!refresh_ready()); // default screen refresh cannot reveal startup
     note_flush();
     assert(!refresh_ready());
