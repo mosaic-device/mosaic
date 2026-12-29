@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { removeDevice, sendTestNotification, type Device } from '@/api/devices'
-import type { ApiError } from '@/api/errors'
+import { mayHaveGoneThrough, type ApiError } from '@/api/errors'
 import { useApiAction } from '@/api/use-api-action'
 import { ApiErrorNotice } from '@/components/ApiErrorNotice'
 import { DismissButton } from '@/components/DismissButton'
@@ -495,15 +495,6 @@ function RemoveDeviceDialog({
       </DialogContent>
     </Dialog>
   )
-}
-
-/**
- * True when a removal or test notification may have gone through without
- * the app hearing back. Retrying a removal is safe: the server then answers
- * `device_not_found`.
- */
-function mayHaveGoneThrough(error: ApiError): boolean {
-  return error.kind !== 'problem' || error.code === 'internal_error'
 }
 
 export { DevicesPage }

@@ -9,6 +9,7 @@ import {
   stubFetch,
   unauthenticatedResponse,
 } from '@/test/fetch-stub'
+import { integrationsResponse } from '@/test/integrations'
 import { renderAppAt } from '@/test/render-app'
 
 const UNAVAILABLE =
@@ -118,6 +119,7 @@ describe('setup page', () => {
       jsonResponse({ admin: { username: 'bridger' } }, 201),
       sessionResponse(),
       noDevicesResponse(),
+      integrationsResponse(),
     )
     const router = await renderAppAt('/setup')
     await screen.findByRole('heading', { name: 'Set up Mosaic' })
@@ -142,6 +144,7 @@ describe('setup page', () => {
       jsonResponse({ admin: { username: 'bridger' } }, 201),
       sessionResponse(),
       noDevicesResponse(),
+      integrationsResponse(),
     )
     await renderAppAt('/setup')
     await screen.findByRole('heading', { name: 'Set up Mosaic' })

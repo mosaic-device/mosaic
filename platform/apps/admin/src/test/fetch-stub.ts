@@ -101,8 +101,9 @@ export function noDevicesResponse(): Response {
 }
 
 /**
- * Answers every session check as signed in, and the device list as empty,
- * for tests about the signed-in pages. Any other request fails the test.
+ * Answers every session check as signed in, the device list as empty and
+ * GitHub as not connected, for tests about the signed-in pages. Any other
+ * request fails the test.
  */
 export function stubSignedIn(username = 'bridger'): { calls: FetchCall[] } {
   const calls: FetchCall[] = []
@@ -113,6 +114,13 @@ export function stubSignedIn(username = 'bridger'): { calls: FetchCall[] } {
       calls.push(call)
       if (call.url === '/api/auth/session') return sessionResponse(username)
       if (call.url === '/api/devices') return noDevicesResponse()
+      if (call.url === '/api/integrations') {
+        return jsonResponse({
+          integrations: [
+            { id: 'github', name: 'GitHub', status: 'not_connected' },
+          ],
+        })
+      }
       throw new Error(`Unexpected fetch: ${call.url}`)
     },
   )

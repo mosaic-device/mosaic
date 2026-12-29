@@ -1,5 +1,5 @@
 import { Link, useMatchRoute } from '@tanstack/react-router'
-import { House, Monitor, SlidersHorizontal } from 'lucide-react'
+import { House, Monitor, Plug, SlidersHorizontal } from 'lucide-react'
 
 // `subpages` also mark a section current.
 const NAV_ITEMS = [
@@ -10,6 +10,7 @@ const NAV_ITEMS = [
     icon: Monitor,
     subpages: ['/devices/pair'],
   },
+  { to: '/integrations', label: 'Integrations', icon: Plug, subpages: [] },
   { to: '/settings', label: 'Settings', icon: SlidersHorizontal, subpages: [] },
 ] as const
 

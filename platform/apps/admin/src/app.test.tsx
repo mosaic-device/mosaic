@@ -7,6 +7,7 @@ describe('direct load', () => {
     ['/', 'Welcome', 'Home · Mosaic Admin'],
     ['/devices', 'Devices', 'Devices · Mosaic Admin'],
     ['/devices/', 'Devices', 'Devices · Mosaic Admin'],
+    ['/integrations', 'Integrations', 'Integrations · Mosaic Admin'],
     ['/settings', 'Settings', 'Settings · Mosaic Admin'],
     ['/no-such-page', 'Page not found', 'Page not found · Mosaic Admin'],
     ['/a/b/c', 'Page not found', 'Page not found · Mosaic Admin'],
@@ -24,6 +25,7 @@ describe('navigation', () => {
     ['/', 'Home'],
     ['/devices', 'Devices'],
     ['/devices/', 'Devices'],
+    ['/integrations', 'Integrations'],
     ['/settings', 'Settings'],
   ])('on %s only %s is current', async (path, label) => {
     await renderSignedInAt(path)
