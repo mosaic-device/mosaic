@@ -13,10 +13,10 @@
     "pretypecheck": "node ../../packages/tokens/build.mjs"
   },
   "dependencies": {
-    "@astrojs/starlight": "0.43.2",
+    "@astrojs/starlight": "0.43.4",
     "@mosaic/assets": "workspace:*",
     "@mosaic/tokens": "workspace:*",
-    "astro": "7.4.13"
+    "astro": "7.5.4"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
